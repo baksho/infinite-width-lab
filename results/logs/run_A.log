@@ -1,0 +1,101 @@
+=== e01_closed_forms 02:07:06
+{
+ "quadrature_max_abs_error": {
+  "ReLU": 0.0005053062963336075,
+  "ReLU'": 0.018602015322238485,
+  "erf": 2.220446049250313e-16,
+  "erf'": 6.106226635438361e-16,
+  "bump": 1.3322676295501878e-15,
+  "bump (wrong alternative)": 0.3571020978524082
+ },
+ "n_samples": 4000000,
+ "cho_saul_ratio": {
+  "mean": 2.0,
+  "std": 0.0,
+  "n": 5,
+  "values": [
+   2.0,
+   2.0,
+   2.0,
+   2.0,
+   2.0
+  ]
+ }
+}
+ReLU                         max|z| per seed: mean 1.25  std 0.70
+ReLU'                        max|z| per seed: mean 1.63  std 0.76
+erf                          max|z| per seed: mean 1.13  std 0.46
+erf'                         max|z| per seed: mean 1.01  std 0.33
+bump                         max|z| per seed: mean 0.94  std 0.32
+bump (wrong alternative)     max|z| per seed: mean 2133.42  std 324.48
+=== e02_recursion 02:07:12
+ReLU ['0.0098±0.0014', '0.0189±0.0063', '0.0232±0.0063', '0.0238±0.0122']
+erf ['0.0098±0.0017', '0.0149±0.0035', '0.0169±0.0029', '0.0128±0.0028']
+=== e03_scaling 02:07:56
+layer 1: N*Var ['4.90', '4.91', '5.39', '5.33', '5.38']  log-log slope of Var vs N: -0.97 ± 0.03
+layer 2: N*Var ['12.60', '13.06', '12.27', '12.23', '12.93']  log-log slope of Var vs N: -1.00 ± 0.02
+layer 3: N*Var ['25.75', '26.48', '26.99', '24.80', '25.97']  log-log slope of Var vs N: -1.00 ± 0.02
+layer 4: N*Var ['43.29', '45.10', '46.20', '42.64', '46.44']  log-log slope of Var vs N: -0.99 ± 0.04
+=== e04_signal_prop 02:09:09
+{'sw2': 1.5, 'sb2': 0.3, 'q_star': np.float64(0.8461750172903744), 'chi1': np.float64(0.7418333407597735), 'fd_slope': np.float64(0.7416372165782725), 'dgamma_dq': np.float64(0.317850056874569)}
+{'sw2': 0.8, 'sb2': 0.1, 'q_star': np.float64(0.2311250186152873), 'chi1': np.float64(0.5844072481779511), 'fd_slope': np.float64(0.5843796984692506), 'dgamma_dq': np.float64(0.4154717818227737)}
+{'sw2': 2.5, 'sb2': 0.05, 'q_star': np.float64(1.0639583774207697), 'chi1': np.float64(1.13351569855145), 'fd_slope': np.float64(1.1331219851332675), 'dgamma_dq': np.float64(0.42846385099881695)}
+{'0.9': 0.89999999982, '1.0': 0.9999999998} 0.5000000000000004
+=== e05_ntk_recursion 02:09:09
+500 8 NTK err 0.1023±0.0176   |K-Theta|/|Theta| 0.737
+1000 8 NTK err 0.0365±0.0104   |K-Theta|/|Theta| 0.737
+2000 8 NTK err 0.0275±0.0105   |K-Theta|/|Theta| 0.737
+2000 32 NTK err 0.0151±0.0050   |K-Theta|/|Theta| 0.737
+finite-difference NTK check: 3.904487844152982e-11
+=== e07_gp_ode 02:09:33
+posterior_vs_conditioning max over seeds 0.00e+00
+closed_form_vs_ode max over seeds 7.76e-12
+eq8_vs_joint_ode_t80 max over seeds 7.15e-12
+=== e08_ensemble 02:09:34
+mc_mean_error                              5.064e-04 ± 2.6e-04
+mc_cov_error                               1.129e-03 ± 6.6e-04
+mc_noise_scale_mean                        7.896e-04 ± 9.9e-05
+mc_noise_scale_cov                         1.263e-03 ± 3.1e-04
+theta_equals_K_vs_posterior                4.885e-16 ± 2.4e-16
+ntk_mean_minus_nngp_posterior_mean         1.357e-01 ± 7.2e-02
+ntk_cov_minus_nngp_posterior_cov           7.551e-02 ± 1.7e-02
+=== e06_ntk_drift 02:09:37
+N=   50 change 1.1645 ± 0.2628
+N=  100 change 0.8068 ± 0.2102
+N=  200 change 0.4867 ± 0.0733
+N=  400 change 0.2667 ± 0.0643
+N=  800 change 0.1495 ± 0.0194
+N= 1600 change 0.0807 ± 0.0126
+log-log slope: -0.779 ± 0.036
+=== e09_prediction_gap 02:10:42
+seed 0 done
+seed 1 done
+seed 2 done
+seed 3 done
+seed 4 done
+N=  32 L= 1 L/N= 0.0312  gap 0.3525 ± 0.0255  (diverged 0)
+N=  32 L= 2 L/N= 0.0625  gap 0.4072 ± 0.0418  (diverged 0)
+N=  32 L= 4 L/N= 0.1250  gap 0.5697 ± 0.0964  (diverged 0)
+N=  32 L= 8 L/N= 0.2500  gap 0.8938 ± 0.1632  (diverged 0)
+N=  32 L=16 L/N= 0.5000  gap 1.2544 ± 0.0755  (diverged 0)
+N=  64 L= 1 L/N= 0.0156  gap 0.2541 ± 0.0208  (diverged 0)
+N=  64 L= 2 L/N= 0.0312  gap 0.3222 ± 0.0253  (diverged 0)
+N=  64 L= 4 L/N= 0.0625  gap 0.4322 ± 0.0594  (diverged 0)
+N=  64 L= 8 L/N= 0.1250  gap 0.6405 ± 0.0974  (diverged 0)
+N=  64 L=16 L/N= 0.2500  gap 1.1655 ± 0.1076  (diverged 0)
+N= 128 L= 1 L/N= 0.0078  gap 0.1935 ± 0.0105  (diverged 0)
+N= 128 L= 2 L/N= 0.0156  gap 0.2355 ± 0.0239  (diverged 0)
+N= 128 L= 4 L/N= 0.0312  gap 0.3386 ± 0.0221  (diverged 0)
+N= 128 L= 8 L/N= 0.0625  gap 0.5389 ± 0.0283  (diverged 0)
+N= 128 L=16 L/N= 0.1250  gap 0.9845 ± 0.0851  (diverged 0)
+N= 256 L= 1 L/N= 0.0039  gap 0.1478 ± 0.0056  (diverged 0)
+N= 256 L= 2 L/N= 0.0078  gap 0.1621 ± 0.0128  (diverged 0)
+N= 256 L= 4 L/N= 0.0156  gap 0.2640 ± 0.0240  (diverged 0)
+N= 256 L= 8 L/N= 0.0312  gap 0.4375 ± 0.0457  (diverged 0)
+N= 256 L=16 L/N= 0.0625  gap 0.8242 ± 0.1058  (diverged 0)
+N= 512 L= 1 L/N= 0.0020  gap 0.1041 ± 0.0054  (diverged 0)
+N= 512 L= 2 L/N= 0.0039  gap 0.1314 ± 0.0103  (diverged 0)
+N= 512 L= 4 L/N= 0.0078  gap 0.1912 ± 0.0167  (diverged 0)
+N= 512 L= 8 L/N= 0.0156  gap 0.3427 ± 0.0450  (diverged 0)
+N= 512 L=16 L/N= 0.0312  gap 0.5857 ± 0.0462  (diverged 0)
+ALL_A_DONE 02:14:50

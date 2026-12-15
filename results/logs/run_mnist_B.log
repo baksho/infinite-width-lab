@@ -1,0 +1,26 @@
+seed 0 done
+seed 1 done
+seed 2 done
+seed 3 done
+seed 4 done
+N=  32 L= 1 L/N= 0.0312 bias^2(rel) -0.0017 ± 0.0008  fluct 0.4932  single 0.4888  div 0
+N=  32 L= 2 L/N= 0.0625 bias^2(rel) +0.0004 ± 0.0043  fluct 0.6469  single 0.6442  div 0
+N=  32 L= 4 L/N= 0.1250 bias^2(rel) +0.0002 ± 0.0073  fluct 0.8711  single 0.8660  div 0
+N=  32 L= 8 L/N= 0.2500 bias^2(rel) -0.0015 ± 0.0197  fluct 1.2558  single 1.2465  div 0
+N=  32 L=16 L/N= 0.5000 bias^2(rel) +0.0225 ± 0.0296  fluct 1.7768  single 1.7601  div 0
+N=  64 L= 1 L/N= 0.0156 bias^2(rel) -0.0007 ± 0.0021  fluct 0.3964  single 0.3939  div 0
+N=  64 L= 2 L/N= 0.0312 bias^2(rel) +0.0023 ± 0.0045  fluct 0.5032  single 0.5031  div 0
+N=  64 L= 4 L/N= 0.0625 bias^2(rel) +0.0027 ± 0.0045  fluct 0.6908  single 0.6895  div 0
+N=  64 L= 8 L/N= 0.1250 bias^2(rel) -0.0046 ± 0.0095  fluct 1.0794  single 1.0702  div 0
+N=  64 L=16 L/N= 0.2500 bias^2(rel) +0.0003 ± 0.0337  fluct 1.6263  single 1.6142  div 0
+N= 128 L= 1 L/N= 0.0078 bias^2(rel) +0.0007 ± 0.0007  fluct 0.3024  single 0.3023  div 0
+N= 128 L= 2 L/N= 0.0156 bias^2(rel) -0.0010 ± 0.0011  fluct 0.3913  single 0.3889  div 0
+N= 128 L= 4 L/N= 0.0312 bias^2(rel) +0.0008 ± 0.0017  fluct 0.5659  single 0.5647  div 0
+N= 128 L= 8 L/N= 0.0625 bias^2(rel) -0.0001 ± 0.0038  fluct 0.8715  single 0.8672  div 0
+N= 128 L=16 L/N= 0.1250 bias^2(rel) -0.0011 ± 0.0120  fluct 1.4052  single 1.3980  div 0
+N= 256 L= 1 L/N= 0.0039 bias^2(rel) +0.0004 ± 0.0003  fluct 0.2217  single 0.2221  div 0
+N= 256 L= 2 L/N= 0.0078 bias^2(rel) +0.0001 ± 0.0004  fluct 0.2870  single 0.2864  div 0
+N= 256 L= 4 L/N= 0.0156 bias^2(rel) +0.0010 ± 0.0031  fluct 0.4354  single 0.4348  div 0
+N= 256 L= 8 L/N= 0.0312 bias^2(rel) +0.0008 ± 0.0029  fluct 0.7070  single 0.7053  div 0
+N= 256 L=16 L/N= 0.0625 bias^2(rel) +0.0066 ± 0.0139  fluct 1.1140  single 1.1112  div 0
+ALL_MB_DONE 03:14:55

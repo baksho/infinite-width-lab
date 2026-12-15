@@ -1,0 +1,51 @@
+=== e13_large_gap 03:24:31
+seed 0 done
+seed 1 done
+seed 2 done
+seed 3 done
+seed 4 done
+N=  32 L= 1 L/N= 0.0312  gap200 0.2097  gapfull 0.2147 ± 0.0161  err net/ker 0.018/0.013  (diverged 0)
+N=  32 L= 2 L/N= 0.0625  gap200 0.2671  gapfull 0.2720 ± 0.0217  err net/ker 0.028/0.012  (diverged 0)
+N=  32 L= 4 L/N= 0.1250  gap200 0.3876  gapfull 0.3932 ± 0.0423  err net/ker 0.058/0.012  (diverged 0)
+N=  32 L= 8 L/N= 0.2500  gap200 0.4528  gapfull 0.4686 ± 0.0463  err net/ker 0.094/0.016  (diverged 0)
+N=  32 L=16 L/N= 0.5000  gap200 0.5726  gapfull 0.5882 ± 0.0826  err net/ker 0.152/0.023  (diverged 0)
+N=  64 L= 1 L/N= 0.0156  gap200 0.1753  gapfull 0.1740 ± 0.0091  err net/ker 0.018/0.013  (diverged 0)
+N=  64 L= 2 L/N= 0.0312  gap200 0.1925  gapfull 0.2044 ± 0.0118  err net/ker 0.020/0.012  (diverged 0)
+N=  64 L= 4 L/N= 0.0625  gap200 0.2748  gapfull 0.2738 ± 0.0149  err net/ker 0.035/0.012  (diverged 0)
+N=  64 L= 8 L/N= 0.1250  gap200 0.4280  gapfull 0.4260 ± 0.0369  err net/ker 0.076/0.016  (diverged 0)
+N=  64 L=16 L/N= 0.2500  gap200 0.5819  gapfull 0.5995 ± 0.0672  err net/ker 0.153/0.023  (diverged 0)
+N= 128 L= 1 L/N= 0.0078  gap200 0.1305  gapfull 0.1336 ± 0.0043  err net/ker 0.017/0.013  (diverged 0)
+N= 128 L= 2 L/N= 0.0156  gap200 0.1512  gapfull 0.1551 ± 0.0082  err net/ker 0.014/0.012  (diverged 0)
+N= 128 L= 4 L/N= 0.0312  gap200 0.2148  gapfull 0.2214 ± 0.0186  err net/ker 0.025/0.012  (diverged 0)
+N= 128 L= 8 L/N= 0.0625  gap200 0.3232  gapfull 0.3271 ± 0.0149  err net/ker 0.048/0.016  (diverged 0)
+N= 128 L=16 L/N= 0.1250  gap200 0.4510  gapfull 0.4704 ± 0.0311  err net/ker 0.094/0.023  (diverged 0)
+N= 256 L= 1 L/N= 0.0039  gap200 0.0984  gapfull 0.1010 ± 0.0056  err net/ker 0.014/0.013  (diverged 0)
+N= 256 L= 2 L/N= 0.0078  gap200 0.1226  gapfull 0.1203 ± 0.0107  err net/ker 0.013/0.012  (diverged 0)
+N= 256 L= 4 L/N= 0.0156  gap200 0.1648  gapfull 0.1731 ± 0.0095  err net/ker 0.018/0.012  (diverged 0)
+N= 256 L= 8 L/N= 0.0312  gap200 0.2711  gapfull 0.2846 ± 0.0186  err net/ker 0.034/0.016  (diverged 0)
+N= 256 L=16 L/N= 0.0625  gap200 0.4425  gapfull 0.4524 ± 0.0416  err net/ker 0.081/0.023  (diverged 0)
+=== e12_large_drift 03:38:53
+seed 0 done
+seed 1 done
+seed 2 done
+seed 3 done
+seed 4 done
+N=   50 change 0.7712 ± 0.1638
+N=  100 change 0.5795 ± 0.1111
+N=  200 change 0.4033 ± 0.0695
+N=  400 change 0.2592 ± 0.0516
+N=  800 change 0.1565 ± 0.0111
+log-log slope: -0.572 ± 0.109
+=== e14_large_bias 03:42:14
+seed 0 done
+seed 1 done
+seed 2 done
+seed 3 done
+seed 4 done
+N=  32 L= 1 bias2 full +0.0031 ± 0.0012  fluct 0.2051 single 0.2122 div 0
+N=  32 L= 4 bias2 full +0.0108 ± 0.0044  fluct 0.3230 single 0.3381 div 0
+N=  32 L=16 bias2 full +0.0826 ± 0.0163  fluct 0.5876 single 0.6418 div 0
+N=  64 L= 1 bias2 full +0.0008 ± 0.0007  fluct 0.1690 single 0.1713 div 0
+N=  64 L= 4 bias2 full +0.0042 ± 0.0009  fluct 0.2616 single 0.2687 div 0
+N=  64 L=16 bias2 full +0.0391 ± 0.0163  fluct 0.5459 single 0.5685 div 0
+ALL_LARGE_DONE 03:49:40
