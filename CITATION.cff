@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite the accompanying survey."
+title: "Code for: Neural Networks as Gaussian Processes: A Survey of the Infinite-Width Correspondence, the Neural Tangent Kernel, and Finite-Width Corrections"
+type: software
+version: 1.0.0
+license: MIT
+authors:
+  - family-names: "[Family name]"
+    given-names: "[Given name]"
+repository-code: "https://github.com/[user]/[repository]"
