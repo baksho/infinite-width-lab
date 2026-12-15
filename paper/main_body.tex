@@ -1,0 +1,483 @@
+\begin{abstract}
+A neural network with random weights defines a prior over functions. As the width of its hidden layers grows, this prior converges, under broad conditions, to a Gaussian process (GP) whose covariance kernel can be computed layer by layer. Training the same network by gradient descent on a squared loss, in a suitable parameterization, becomes a linear kernel regression governed by a second kernel, the neural tangent kernel (NTK). These two correspondences turn questions about deep networks into questions about kernels. They have produced exact Bayesian inference for deep architectures, mean-field criteria for initialization and trainability, kernel methods that are competitive on small-data benchmarks, and a precise vocabulary for what the infinite-width limit cannot do: learn features. This survey is written for readers with a background in machine learning and probability. It presents the derivations with explicit assumptions, collects the closed-form kernels in a form we checked numerically, summarizes the empirical record with the numbers reported in the original papers, surveys architectural extensions (convolutional, attention, graph) and the tensor-programs framework, and reviews the finite-width ($1/N$) corrections and the mean-field and $\mu$P limits that go beyond the kernel regime, and organizes these limits in a single map of regimes. We end with open problems. Figures~\ref{fig:corrmap}--\ref{fig:posterior} and the numerical statements about kernels, scaling, NTK drift and the NNGP--NTK ensemble comparison were computed for this survey (Appendix~\ref{app:num}); all other numbers are quoted from the cited papers.
+\end{abstract}
+
+\noindent\textbf{Keywords:} Gaussian processes, infinite-width networks, neural tangent kernel, Bayesian deep learning, feature learning, finite-width corrections.
+
+\section{Introduction}\label{sec:intro}
+
+Two classical objects, a parametric model and a nonparametric one, meet in the infinite-width limit of neural networks. \citet{neal1996} observed that a one-hidden-layer network with i.i.d.\ random weights, scaled appropriately, has outputs that become Gaussian as the number of hidden units grows, by the central limit theorem (CLT). The limit is a Gaussian process. \citet{williams1997} computed the covariance function for specific activations, so that prediction with the limiting prior reduces to GP regression, and \citet{cho2009} derived the arc-cosine kernels that correspond to ReLU-type units and composed them to mimic deep networks. The corresponding Gaussian-process limit for \emph{deep} networks was derived only in 2017--18.
+
+Two papers in 2018 made this precise. \citet{lee2018} gave a recursion that composes the kernel through depth and showed that Bayesian inference with the resulting NNGP kernel is consistently competitive with, and in their best settings often better than, finite networks trained with gradient-based methods on MNIST and CIFAR-10, while \citet{matthews2018} gave a rigorous proof of convergence for deep fully connected networks. In the same year \citet{jacot2018} showed that the \emph{training dynamics} of a wide network under gradient flow are also governed by a deterministic kernel, the NTK. Together, these results launched a large literature on architectures (convolutional \citep{novak2019,garriga2019}, attention \citep{hron2020}, graph \citep{du2019gntk}), software \citep{novak2020}, and rigorous unification through Tensor Programs \citep{yang2019,yang2020}.
+
+At the same time the limits of the program became clear. In the kernel regime the hidden-layer representations do not move at leading order, a phenomenon called lazy training \citep{chizat2019}. Wide networks that learn features require a different scaling (mean-field and $\mu$P \citep{mei2018,yang2021}). Finite-width effects are controlled by the ratio of depth to width \citep{hanin2020,roberts2022}.
+
+\paragraph{Scope and contributions.} This is a survey, not a new result. Its aims are: (i) a self-contained derivation chain with stated assumptions (Sections~\ref{sec:gp}--\ref{sec:ntk}); (ii) tables of closed-form kernels and of parameterizations (Tables~\ref{tab:closed} and~\ref{tab:param}), in which each formula was checked against numerical quadrature, Monte Carlo or simulation (Appendix~\ref{app:num}); (iii) an account of the empirical evidence that separates what has been measured from what is folklore (Section~\ref{sec:emp}); (iv) a treatment of what lies beyond the kernel regime (Section~\ref{sec:beyond}); (v) a map of the regimes (Section~\ref{sec:regimes}) that places the NNGP prior and posterior, the lazy NTK, near-kernel finite width, the large-learning-rate (catapult) regime and the feature-learning ($\mu$P) limit in one table, using the one-parameter scaling argument of \citet{pehlevan2023} to say what separates them, together with a numerically checked statement of when the NNGP posterior and the NTK ensemble coincide; and (vi) a short numerical section with checks of quoted claims and a CIFAR-10 benchmark (Section~\ref{sec:exp}); and (vii) applications (Section~\ref{sec:apps}). Table~\ref{tab:chron} gives a chronology. We do not cover the infinite-width theory of generalization in the proportional (high-dimensional) regime in depth, nor reinforcement learning or generative-model applications (see Section~\ref{sec:lim}).
+
+\paragraph{Related surveys and lecture notes.} Parts of this territory are covered elsewhere. \citet{golikov2022} survey the NTK in depth (convergence, finite-width corrections along the lines of \citet{dyer2020} and \citet{huang2020}, kernel computation, applications) and treat the NNGP only briefly. \citet{roberts2022} develop, in a book, the $1/N$ expansion of preactivation and NTK statistics with the depth-to-width ratio as the expansion parameter, together with Bayesian learning and representation learning at finite width. The Les Houches lectures of \citet{bahri2023} derive the NNGP and NTK limits, the leading finite-width corrections and the large-learning-rate (catapult) regime in a pedagogical, physics-oriented form built around exactly solvable models, and the lecture notes of \citet{pehlevan2023} derive, from scaling conditions, a family of infinite-width limits that contains both the kernel and the feature-learning ($\mu$P) limits, with a dynamical mean-field description of the latter. \citet{suh2024} review the statistical theory of deep learning more broadly, of which NTK and mean-field training dynamics form one part, and \citet{juengermann2022} give a short overview of uncertainty quantification for infinite-width networks. The present survey differs in organization and scope: it treats the NNGP and the NTK as two parts of one correspondence and states when they give the same predictor and when they do not; it continues through finite-width corrections and the feature-learning limits to a map of the regimes (Section~\ref{sec:regimes}); and it collects reported empirical results for both kernels in one place (Section~\ref{sec:emp}). Its formulas were checked numerically (Appendix~\ref{app:num}).
+
+
+\paragraph{Notation.} $x\in\mathbb{R}^{N_0}$ is an input; $N$ is the common hidden width; $\phi$ is the activation; $\sigma_w^2,\sigma_b^2$ are weight and bias variances; $\mathcal{N}(0,\Sigma)$ is a centered Gaussian with covariance $\Sigma$; $\mathcal{GP}(m,K)$ is a Gaussian process. A network with $L$ hidden layers has pre-activations $z^{(1)},\dots,z^{(L+1)}$, where $z^{(L+1)}=f$ is the (linear) readout.
+
+\begin{table}[t]
+\caption{Chronology of the main results surveyed.}\label{tab:chron}
+\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{0.34\linewidth}@{}}
+\toprule
+\textbf{Year} & \textbf{Contribution} & \textbf{Reference} \\
+\midrule
+1996 & Single hidden layer converges to a GP (CLT); heavy-tailed weights give non-Gaussian stable limit distributions & \citet{neal1996} \\
+1997 & Closed-form kernels for erf and Gaussian units & \citet{williams1997} \\
+2009 & Arc-cosine kernels (ReLU family), motivated as kernels for deep learning & \citet{cho2009} \\
+2014 & Pathologies of deep compositions of GP priors & \citet{duvenaud2014} \\
+2016--17 & Mean-field theory of signal propagation; order/chaos transition & \citet{poole2016,schoenholz2017} \\
+2018 & Deep NNGP recursion; rigorous convergence; NTK & \citet{lee2018,matthews2018,jacot2018} \\
+2019 & CNN-GP; Tensor Programs~I; lazy training; exact NTK computation (CNTK); Lee et al.\ linearization; graph NTK & \citet{novak2019,garriga2019,yang2019,chizat2019,arora2019,lee2019,du2019gntk} \\
+2019--22 & Finite-width corrections; $1/N$ expansions; effective theory & \citet{antognini2019,dyer2020,yaida2020,hanin2020,roberts2022} \\
+2020--21 & Attention kernels; Neural Tangents; $\mu$P / feature-learning limits & \citet{hron2020,novak2020,yang2021} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Background: Gaussian Processes}\label{sec:gp}
+
+A Gaussian process $f\sim\mathcal{GP}(m,K)$ is a collection of random variables, any finite subset of which is jointly Gaussian, with mean $m(x)=\mathbb{E}f(x)$ and covariance $K(x,x')=\mathrm{Cov}(f(x),f(x'))$ \citep{rasmussen2006}. A function $K$ is a valid covariance if and only if it is symmetric and positive semi-definite: for all finite $\{x_i\}$ the Gram matrix $K(X,X)$ is PSD.
+
+\paragraph{Posterior.} Given training inputs $X$, targets $y$ and observation noise $\sigma_n^2$, the posterior at test inputs $X_*$ is Gaussian with
+\begin{equation}
+\begin{aligned}
+\mu_*&=K(X_*,X)\big[K(X,X)+\sigma_n^2 I\big]^{-1}y,\\
+\Sigma_*&=K(X_*,X_*)-K(X_*,X)\big[K(X,X)+\sigma_n^2 I\big]^{-1}K(X,X_*).
+\end{aligned}\label{eq:post}
+\end{equation}
+Exact inference costs $O(n^3)$ time and $O(n^2)$ memory for $n$ training points, which is the main practical limit of the NNGP on large datasets (Section~\ref{sec:apps}). We verified Eq.~\eqref{eq:post} against direct conditioning of the joint Gaussian.
+
+\paragraph{Stationary vs.\ non-stationary kernels.} The NNGP kernel is generally \emph{not} stationary: for the standard activations it depends on $x\cdot x'$ and on the norms $\|x\|,\|x'\|$ separately, and for inputs on a sphere it is a function of $x\cdot x'$ alone (a dot-product kernel). This matters for the spectral analysis in Section~\ref{sec:spectral}.
+
+\section{Single-Layer NNGP}\label{sec:single}
+
+\paragraph{Setup.} Consider $f(x)=b^{(2)}+\sum_{j=1}^{N}v_j\,\phi(w_j\cdot x+b_j)$ with independent $v_j\sim\mathcal{N}(0,\sigma_w^2/N)$ (or any zero-mean law with variance $\sigma_w^2/N$), $b^{(2)}\sim\mathcal{N}(0,\sigma_b^2)$, and i.i.d.\ hidden parameters $(w_j,b_j)$. Define $h_j(x)=\phi(w_j\cdot x+b_j)$.
+
+\paragraph{Exact covariance at any width.} By independence and zero mean of $v_j$,
+\begin{equation}
+\mathbb{E}[f(x)f(x')]=\sigma_b^2+\sigma_w^2\,\mathbb{E}\big[h(x)h(x')\big]\quad\text{for every }N\ge1.\label{eq:cov1}
+\end{equation}
+The covariance of a single-hidden-layer network's output is therefore exact at any width; what depends on $N$ is the \emph{shape} of the distribution, not its second moment.
+
+\paragraph{CLT.} For fixed inputs $x_1,\dots,x_k$, the vector $(f(x_1),\dots,f(x_k))-b^{(2)}$ is a sum of $N$ i.i.d.\ zero-mean terms $v_j\,(h_j(x_1),\dots,h_j(x_k))$, each with covariance $\sigma_w^2N^{-1}\mathbb{E}[h(x_a)h(x_b)]$. If $\mathbb{E}\,h(x)^2<\infty$ the multivariate CLT gives convergence to $\mathcal{N}(0,K-\sigma_b^2)$, so $f\to\mathcal{N}(0,K)$ with $K$ as in~\eqref{eq:cov1}. With Gaussian $v_j$ the output is exactly Gaussian conditionally on the hidden parameters, and the deviation from Gaussianity of the unconditional law is controlled by the fluctuation of the empirical kernel $\hat K$, whose variance is $O(1/N)$ (Section~\ref{sec:valid}).
+
+\paragraph{Heavy tails.} If $v_j$ has infinite variance (symmetric $\alpha$-stable, $\alpha<2$), the output at a fixed input converges to a symmetric stable rather than a Gaussian distribution \citep{neal1996}; the thesis text we read states that joint convergence over several inputs is not proved there and supports it only by simulation. \citet{favaro2020} prove that, for deep networks with i.i.d.\ symmetric stable weights, scaled by $n^{-1/\alpha}$ per layer, and with widths growing jointly, the finite-dimensional distributions converge to multivariate stable distributions (a stable process), under an envelope condition on $\phi$. The Gaussian limit is therefore a consequence of finite-variance scaling, not of ``wide networks'' per se.
+
+\paragraph{Closed-form kernels.} For jointly Gaussian pre-activations $(u,v)\sim\mathcal{N}(0,S)$ with $S=\begin{pmatrix}S_{11}&S_{12}\\S_{12}&S_{22}\end{pmatrix}$, define $F_\phi(S)=\mathbb{E}[\phi(u)\phi(v)]$ and $\dot F_\phi(S)=\mathbb{E}[\phi'(u)\phi'(v)]$. Table~\ref{tab:closed} lists the standard cases. Throughout, $\theta=\arccos\!\big(S_{12}/\sqrt{S_{11}S_{22}}\big)$.
+
+\begin{table}[t]
+\caption{Gaussian expectations used in the NNGP and NTK recursions. The ReLU entry is \emph{half} of the Cho--Saul degree-1 arc-cosine kernel $k_1=\tfrac1\pi\sqrt{S_{11}S_{22}}\,(\sin\theta+(\pi-\theta)\cos\theta)$ \citep{cho2009}. The erf entry is due to \citet{williams1997}. The Gaussian-bump entry is the Gaussian integral $\mathbb{E}\,e^{-(u^2+v^2)/2}=\det(I+S)^{-1/2}$. All entries (including both derivative columns) were checked numerically (Appendix~\ref{app:num}).}\label{tab:closed}
+\small
+\renewcommand{\arraystretch}{2.4}
+\begin{tabularx}{\linewidth}{@{}l>{\centering\arraybackslash}X>{\centering\arraybackslash}X@{}}
+\toprule
+\textbf{Activation} $\bm{\phi}$ & $\bm{F_\phi(S)=\mathbf{E}[\phi(u)\phi(v)]}$ & $\bm{\dot{F}_\phi(S)=\mathbf{E}[\phi'(u)\phi'(v)]}$ \\
+\midrule
+ReLU & $\dfrac{\sqrt{S_{11}S_{22}}}{2\pi}\big(\sin\theta+(\pi-\theta)\cos\theta\big)$ & $\dfrac{\pi-\theta}{2\pi}$ \\
+erf & $\dfrac{2}{\pi}\arcsin\dfrac{2S_{12}}{\sqrt{(1+2S_{11})(1+2S_{22})}}$ & $\dfrac{4}{\pi\sqrt{(1+2S_{11})(1+2S_{22})-4S_{12}^2}}$ \\
+Gaussian bump $e^{-u^2/2}$ & $\big[(1+S_{11})(1+S_{22})-S_{12}^2\big]^{-1/2}$ & --- \\
+linear & $S_{12}$ & $1$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Two remarks. First, the arc-cosine kernel of degree~1 equals twice the ReLU expectation, $k_1=2F_{\mathrm{ReLU}}$. Second, the Gaussian-bump formula with a determinant is \emph{not} the same as $\exp(-\tfrac12(S_{11}+S_{22})+S_{12})$, which is the form one obtains by erroneously treating the integrand as a Gaussian kernel evaluated at the pre-activations; the two differ by up to $0.36$ in absolute value in our tests.
+
+\section{Deep Networks as Gaussian Processes}\label{sec:deep}
+
+\subsection{The recursion}\label{sec:rec}
+
+Consider an $L$-hidden-layer fully connected network with $z^{(1)}(x)=\sigma_w W^{(1)}x/\sqrt{N_0}+\sigma_b\,b^{(1)}$ and, for $l=1,\dots,L$,
+\begin{equation*}
+z^{(l+1)}(x)=\frac{\sigma_w}{\sqrt{N_l}}\,W^{(l+1)}\phi\big(z^{(l)}(x)\big)+\sigma_b\,b^{(l+1)},
+\end{equation*}
+with i.i.d.\ standard normal $W,b$. Then as $N_1,\dots,N_L\to\infty$, the output $z^{(L+1)}$ converges in distribution to $\mathcal{GP}(0,K^{(L+1)})$ where
+\begin{equation}
+\begin{aligned}
+K^{(1)}(x,x')&=\sigma_b^2+\sigma_w^2\frac{x\cdot x'}{N_0},\\
+K^{(l+1)}(x,x')&=\sigma_b^2+\sigma_w^2\,F_\phi\!\big(K^{(l)}\big)(x,x'),
+\end{aligned}\label{eq:rec}
+\end{equation}
+and $F_\phi(K^{(l)})(x,x')$ is $F_\phi$ evaluated at the $2\times2$ matrix with entries $K^{(l)}(x,x),K^{(l)}(x,x'),K^{(l)}(x',x')$. This is the \citet{lee2018} recursion in our indexing. We verified~\eqref{eq:rec} numerically on 12 real digit images (four hidden layers of width $N=2500$, averaged over 20 networks, five seeds): the maximum absolute deviation between the empirical layer covariance and the recursion, divided by the largest recursion entry, is between 1.0\% and 2.4\% in every layer (1.0\% to 2.7\% on MNIST, Appendix~\ref{app:num}), for both ReLU ($\sigma_w^2=2,\sigma_b^2=0.1$) and erf ($\sigma_w^2=1.5,\sigma_b^2=0.3$) (Appendix~\ref{app:num}).
+
+\paragraph{Derivation sketch.} Conditional on layer $l$, the pre-activations $z^{(l+1)}(x)$ are jointly Gaussian with covariance $\sigma_b^2+\sigma_w^2\hat K_{\phi}^{(l)}(x,x')$, where $\hat K_\phi^{(l)}(x,x')=\tfrac1{N_l}\sum_j\phi(z_j^{(l)}(x))\phi(z_j^{(l)}(x'))$ is an empirical average of $N_l$ i.i.d.\ terms. As $N_l\to\infty$, the law of large numbers replaces it by its expectation $F_\phi(K^{(l)})$ if $z^{(l)}$ is already Gaussian with covariance $K^{(l)}$. Induction closes the argument, but the rigor lies in handling the \emph{simultaneous} limit of all widths.
+
+\paragraph{Assumptions and rigor.} \citet{matthews2018} prove convergence in distribution for continuous $\phi$ obeying a linear-envelope condition ($|\phi(u)|\le a+b|u|$, which ReLU satisfies), for all strictly increasing width functions (so the layers may grow simultaneously rather than one after another), via a central limit theorem for exchangeable arrays. The main argument of \citet{lee2018} takes the widths to infinity in succession; their Appendix~C gives an alternative derivation, by marginalizing over intermediate layers, which they state does not depend on the order. Yang's tensor-programs master theorem \citep{yang2019} covers architectures built from matrix multiplications and coordinatewise nonlinearities, under a growth condition on the activations (``controlled'' functions; see the paper for the precise definition), and handles weight sharing, as in recurrent networks. \citet{hron2020b} prove that the \emph{posterior} of a wide Bayesian network converges weakly to the posterior induced by the GP limit of the prior. In all cases convergence is for a \emph{fixed finite set of inputs}; uniform convergence over compact input sets requires additional arguments, and the kernel can be degenerate (rank-deficient) if the data have repeated or parallel inputs.
+
+\subsection{Variance and correlation maps; the edge of chaos}\label{sec:chaos}
+
+Let $q^{(l)}(x)=K^{(l)}(x,x)$ be the variance and $c^{(l)}=K^{(l)}(x,x')/\sqrt{q^{(l)}(x)q^{(l)}(x')}$ the correlation of two inputs. The variance obeys the one-dimensional recursion
+\begin{equation}
+q^{(l+1)}=\sigma_b^2+\sigma_w^2\,\mathbb{E}_{z\sim\mathcal{N}(0,1)}\big[\phi(\sqrt{q^{(l)}}z)^2\big]=:\gamma(q^{(l)}),\label{eq:var}
+\end{equation}
+with a fixed point $q^\ast$ (for ReLU with $\sigma_b=0$ the variance is preserved only if $\sigma_w^2=2$). At $q=q^\ast$ the correlation map is $c^{(l+1)}=\mathcal{C}(c^{(l)})$ with
+\begin{equation}
+\mathcal{C}(c)=\frac{\sigma_b^2+\sigma_w^2\,F_\phi\big(q^\ast\begin{pmatrix}1&c\\c&1\end{pmatrix}\big)}{q^\ast},\qquad \chi_1\equiv\mathcal{C}'(1)=\sigma_w^2\,\mathbb{E}\big[\phi'(\sqrt{q^\ast}z)^2\big].\label{eq:corr}
+\end{equation}
+The fixed point $c=1$ is stable if $\chi_1<1$ (the \emph{ordered} phase: all inputs become perfectly correlated with depth, and the network function is nearly constant) and unstable if $\chi_1>1$ (the \emph{chaotic} phase: correlations converge to a fixed point $c^\ast<1$ and nearby inputs decorrelate) \citep{poole2016,schoenholz2017}. The boundary $\chi_1=1$ is the \emph{edge of chaos}. The depth scale over which correlations approach their fixed point diverges as $\chi_1\to1$, which is why networks initialized there can be trained at far greater depth \citep{schoenholz2017,xiao2018}.
+
+Note that $\chi_1$ is the slope of the correlation map at $c=1$, \emph{not} the derivative $\gamma'(q)$ of the variance map (Eq.~\ref{eq:var}); in a numerical test with tanh and $(\sigma_w^2,\sigma_b^2)=(1.5,0.3)$ we found $\chi_1=0.742$, matching the finite-difference slope of $\mathcal{C}$ at $c=1$ ($0.742$) but not $\gamma'(q^\ast)=0.318$. Two further checks: for ReLU with $\sigma_b=0$, $\mathbb{E}[\phi'^2]=1/2$, so $\chi_1=\sigma_w^2/2$ and the edge of chaos is $\sigma_w^2=2$ (He initialization \citep{he2015}); for tanh with $\sigma_b=0$, $q^\ast\to0$ and $\chi_1\to\sigma_w^2$, so the critical point is $\sigma_w^2=1$, consistent with Glorot initialization \citep{glorot2010} for equal-width layers (variance $2/(N_{\rm in}+N_{\rm out})=1/N$). Neither observation is new; the mean-field view explains why these heuristics work.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figs/fig_corrmap.pdf}
+\caption{(Left) Correlation map of the ReLU NNGP at $\sigma_w^2=2,\sigma_b^2=0$: the map lies above the identity and has slope 1 at $c=1$ ($\chi_1=1$). (Right) Depth evolution of the correlation between two inputs for tanh networks at three settings, starting from $c^{(0)}=0.8$: ordered ($\sigma_w^2=0.8,\ \sigma_b^2=0.1$, $\chi_1=0.58$), near critical ($\sigma_w^2=1.5,\ \sigma_b^2=0.05$, $\chi_1=0.94$), and chaotic ($\sigma_w^2=3,\ \sigma_b^2=0.05$, $\chi_1=1.21$; the correlation reaches $0.334$ at layer 30 and converges to $c^\ast\approx0.299$ after about 100 layers). Computed for this survey by Gauss--Hermite quadrature.}\label{fig:corrmap}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.52\linewidth]{figs/fig_phase.pdf}
+\caption{Phase diagram for tanh networks: the curve $\chi_1(\sigma_w^2,\sigma_b^2)=1$ separates the ordered and chaotic phases. At $\sigma_b^2=0$ the boundary passes through $\sigma_w^2=1$ (computed: $1.002$).}\label{fig:phase}
+\end{figure}
+
+\paragraph{Pathologies and expressivity.} \citet{duvenaud2014} studied deep Gaussian processes, i.e.\ compositions of functions drawn from GP priors (a different object from the NNGP of a wide network), and showed that with depth their representations retain essentially a single direction of variation; they also note that composing a squared-exponential kernel with itself indefinitely gives a constant kernel, and that in their simulations the pathology was not severe for hidden dimension above about 100, so that it is unlikely to affect the wide, shallow networks used in practice. The NNGP recursion has a comparable degenerate regime in the ordered phase, where all inputs become perfectly correlated (this connection is our remark, not a statement of that paper). \citet{pennington2017} extended the analysis to the full Jacobian spectrum (dynamical isometry), showing that orthogonal weights allow sigmoidal (tanh-type) networks to achieve dynamical isometry, whereas ReLU networks cannot, even with orthogonal weights; in their CIFAR-10 experiments (depth 200, width 400), networks closer to dynamical isometry trained faster.
+
+\subsection{Parameterizations}\label{sec:param}
+
+Which limit a network approaches depends on how weights and learning rates scale with width. Table~\ref{tab:param} summarizes the main choices.
+
+\begin{table}[t]
+\caption{Parameterizations and their infinite-width limits. Learning-rate scalings follow the abc-parametrization of \citet{yang2021}, in which the learning rate is $\eta\,n^{-c}$ for width $n$. At initialization, NTK and standard parameterizations give the same NNGP; they differ in training.}\label{tab:param}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.15\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Parameterization} & \textbf{Weights / output scaling} & \textbf{Learning rate} & \textbf{Infinite-width limit} \\
+\midrule
+NTK & $w\sim\mathcal{N}(0,1)$, forward pass multiplied by $\sigma_w/\sqrt{\text{fan-in}}$; readout $\propto N^{-1/2}$ & $O(1)$ & Kernel (lazy) regime: $f_t$ linearized around initialization; NTK constant \citep{jacot2018,lee2019} \\
+Standard & $w\sim\mathcal{N}(0,\sigma_w^2/\text{fan-in})$, no explicit factor & Width-independent rate ($c=0$), which \citet{yang2021} find too large (unstable); training equals NTK training only after per-tensor, width-dependent rescaling of the rates \citep{lee2019} & Same GP at initialization; with that rescaling the same linearized function-space limit as NTK \citep{lee2019} \\
+Mean-field (two-layer) & $f=\frac1N\sum_j a_j\phi(w_j\cdot x)$, readout $\propto N^{-1}$ & Grows with the width ($c=-1$ in the notation of \citealp{yang2021}; step size $\varepsilon\xi(k\varepsilon)$ per parameter in \citealp{mei2018}) & Distributional (Wasserstein-gradient-flow) limit; features move \citep{mei2018,chizat2018} \\
+$\mu$P (maximal update) & readout $\propto N^{-1}$ & Per-layer exponents in the abc-parametrization \citep{yang2021} & Feature learning in every layer; hyperparameters transfer across width \citep{yang2021,yang2021mup} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Architectural Generalizations}\label{sec:arch}
+
+\paragraph{Convolutional networks.} For a CNN with $C$ channels per layer, the same argument applies with channels playing the role of width. The CNN-GP kernel is obtained by a recursion on \emph{covariances over spatial positions}, with convolution acting as local averaging of the kernel's spatial indices \citep{novak2019,garriga2019}. Without pooling (a vectorized readout) only covariances between identical spatial positions enter the final kernel, whereas with global average pooling the final kernel averages the covariance over all pairs of positions \citep{novak2019}; in their experiments pooling gave the best accuracy (Section~\ref{sec:emp}).
+
+\paragraph{Tensor Programs.} \citet{yang2019} formalized wide networks as \emph{tensor programs}: finite sequences of matrix multiplications by Gaussian matrices and coordinatewise nonlinearities. His master theorem shows that in the infinite-width limit the coordinates of every vector in the program behave as Gaussian with a covariance computable by a recursion, covering feedforward networks, RNNs, ResNets, attention and normalization layers in one framework. Tensor Programs~II \citep{yang2020} and IIb \citep{yang2021b} treat the NTK of any such architecture and its training dynamics. This is the most general rigorous statement we are aware of, and it is the reason the NNGP/NTK correspondence is regarded as architecture-universal.
+
+\paragraph{Attention.} \citet{hron2020} showed that multi-head attention converges to a GP when the number of \emph{heads} tends to infinity; single-head attention with the standard $d^{-1/2}$ scaling does not give a Gaussian limit. The expectation involving the softmax is analytically intractable, so they also analyze ReLU and identity replacements, and derive the corresponding NTKs. In our assessment the infinite-head limit is far from the regime of contemporary Transformers, whose head count is small; the NNGP of attention is mostly useful as a theoretical tool.
+
+\paragraph{Graphs.} \citet{du2019gntk} introduced the graph NTK (GNTK), a kernel for graph-level tasks derived from graph neural networks with neighborhood aggregation; it is an NTK result, not an NNGP one.
+
+\section{The Neural Tangent Kernel}\label{sec:ntk}
+
+\subsection{Definition and recursion}
+
+Let $f(x;\theta)$ be a scalar-output network with parameters $\theta$. The empirical NTK is $\hat\Theta(x,x')=\nabla_\theta f(x)\cdot\nabla_\theta f(x')$. Under gradient flow on the squared loss $\tfrac12\sum_i(f(x_i)-y_i)^2$ the function evolves as
+\begin{equation}
+\frac{d}{dt}f_t(X)=-\hat\Theta_t(X,X)\,\big(f_t(X)-y\big).\label{eq:flow}
+\end{equation}
+This is exact. \citet{jacot2018} showed that in the NTK parameterization $\hat\Theta_0\to\Theta$ (deterministic) as the widths go to infinity, and $\hat\Theta_t$ stays close to $\hat\Theta_0$ for fixed $t$, so~\eqref{eq:flow} becomes linear. For ReLU or smooth $\phi$ and the indexing of Eq.~\eqref{eq:rec},
+\begin{equation}
+\Theta^{(1)}=K^{(1)},\qquad \Theta^{(l+1)}=K^{(l+1)}+\Theta^{(l)}\odot\dot K^{(l+1)},\qquad \dot K^{(l+1)}=\sigma_w^2\,\dot F_\phi\!\big(K^{(l)}\big),\label{eq:ntkrec}
+\end{equation}
+with $\odot$ the elementwise product and $\Theta=\Theta^{(L+1)}$. We verified~\eqref{eq:ntkrec} numerically on a three-hidden-layer ReLU network with biases (12 real digit images, five seeds): the maximum absolute error between~\eqref{eq:ntkrec} and the empirical NTK averaged over random networks, divided by the largest NTK entry, was between 1.5\% and 10\% on the digits and between 1.7\% and 6.5\% on MNIST across the widths and numbers of networks we tried, decreasing as these grow (Appendix~\ref{app:num}), and our hand-derived backpropagation matched a numerical gradient to $4\times10^{-11}$. The ``readout-only'' kernel $K^{(L+1)}$ differs from $\Theta$ by 74\% of the largest NTK entry in the same test, so the two kernels are genuinely different.
+
+\subsection{Solution of the linear dynamics}
+
+If $\Theta=\Theta(X,X)$ is constant and positive definite, the ODE~\eqref{eq:flow} has the solution $f_t(X)=(I-e^{-\Theta t})y+e^{-\Theta t}f_0(X)$, and for a test input
+\begin{equation}
+f_\infty(x_\ast)=f_0(x_\ast)+\Theta(x_\ast,X)\,\Theta(X,X)^{-1}\big(y-f_0(X)\big).\label{eq:ntksol}
+\end{equation}
+The initial function $f_0\sim\mathcal{GP}(0,K)$ does \emph{not} vanish; \citet{lee2019} show that the ensemble of trained networks is therefore Gaussian, with mean $\Theta(x_*,X)\Theta^{-1}y$ at $t\to\infty$ (for a mean-zero initialization) and a covariance that has contributions from both $K$ and $\Theta$. We checked both the closed form of $f_t$ and~\eqref{eq:ntksol} against numerical integration of the linear ODE (errors below $2\times10^{-11}$).
+
+\paragraph{Conditions.} Positive definiteness of $\Theta(X,X)$ requires non-degenerate data: \citet{du2019} assume, for a two-layer ReLU network, that no two inputs are parallel. \citet{jacot2018} show that the restriction of the limiting NTK to the unit sphere is positive definite for a non-polynomial Lipschitz nonlinearity when the depth is at least two in their notation (their Proposition~2). Convergence of gradient descent to a global minimum of the training loss for sufficiently wide (polynomial in $n$ and depth) networks is established by \citet{du2019} for two-layer ReLU networks and by \citet{allenzhu2019} for deep networks. Constancy of the NTK is a statement at fixed training time and small enough learning rate; for $t\to\infty$ it requires the additional conditions of those papers, and it does not hold for the standard (non-lazy) parameterization.
+
+\paragraph{NNGP vs.\ NTK.} The NNGP posterior mean $K(x_*,X)K(X,X)^{-1}y$ coincides with the NTK prediction only if training is restricted to the readout layer, in which case $\Theta=K^{(L+1)}$. In general the two kernels give different predictions (Table~\ref{tab:nngpntk}).
+
+\begin{table}[t]
+\caption{Comparison of the NNGP and NTK. Both are exact only in the infinite-width limit.}\label{tab:nngpntk}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & \textbf{NNGP} & \textbf{NTK} \\
+\midrule
+Object & Prior (and posterior) over functions & Training dynamics of gradient descent \\
+Kernel & $K^{(L+1)}$, Eq.~\eqref{eq:rec} & $\Theta^{(L+1)}$, Eq.~\eqref{eq:ntkrec} (includes $K$) \\
+Prediction & Posterior mean and variance (Bayesian) & Mean of an ensemble of trained networks; variance from initialization \\
+Randomness & Over weights (prior) & Over initialization $f_0$ \\
+Cost & $O(n^3)$ exact & $O(n^3)$ exact \\
+Equivalent finite-network procedure & Bayesian inference; or training only the readout with a Gaussian prior & Training all weights from random initialization, linearized \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Generalization and Spectral Properties}\label{sec:spectral}
+
+The kernels in Sections~\ref{sec:deep} and~\ref{sec:ntk} are rotation-invariant on the sphere, so they diagonalize in spherical harmonics. \citet{bietti2019} characterize the RKHS of the NTK of a two-layer ReLU network, for data uniform on the sphere, through a Mercer decomposition in spherical harmonics, and study the decay of its eigenvalues, which is related to the regularity of functions in the space and to approximation rates; they compare it with other kernels (we refer to the paper for the precise statements). The fact that the kernel's eigenvalues decay with frequency implies a \emph{spectral bias}: low-frequency components of the target are fit first under~\eqref{eq:flow}, because the mode with eigenvalue $\lambda_k$ decays as $e^{-\lambda_kt}$. This matches the empirical finding of \citet{rahaman2019} for finite networks. \citet{arora2019fine} used the same picture to derive data-dependent generalization bounds for two-layer networks.
+
+\paragraph{Double descent.} \citet{belkin2019} discuss the non-monotone test-risk curve of interpolating models, including random-feature models; kernel interpolation of the kind in~\eqref{eq:ntksol} is a natural tractable setting for this behaviour, which links the kernel picture to the modern interpolation regime. We do not review the proportional-asymptotics literature here.
+
+\section{Empirical Results from the Literature}\label{sec:emp}
+
+All numbers in this section are quoted from the original papers as reported (except those explicitly marked as computed for this survey); they depend on preprocessing, augmentation and tuning and are not directly comparable across rows unless stated.
+
+\subsection{Validation of the correspondence}\label{sec:valid}
+
+\citet{lee2018} showed that the test performance of finite fully connected networks trained by SGD approaches that of the NNGP as width increases, and that the NNGP predictive uncertainty is strongly correlated with the prediction error of trained networks on MNIST and CIFAR-10. We confirm two basic scaling facts in a small simulation (Figure~\ref{fig:finite}). First, the variance of the empirical layer kernel scales as $1/N$: the product $N\cdot\mathrm{Var}$ shows no trend over widths 64--1024 (it fluctuates between 2.4 and 3.5 in layer~1, with 300 networks per width) and roughly doubles with each additional layer in this ReLU setting. Second, the relative change of the NTK over 200 gradient steps on a toy problem falls as the width grows, with a log-log slope of $-0.97$ from $N=50$ to $3200$. That slope is for one architecture, learning rate and dataset and should be read as illustrative. \citet{lee2019} prove that the change of the empirical NTK is $O(N^{-1/2})$ and observe a faster, roughly $1/N$, decay empirically, consistent with our measurement.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figs/fig_finite.pdf}
+\caption{(Left) Width dependence of the variance of the empirical layer kernel entry $\hat K^{(l)}(x,x')$ in ReLU networks ($\sigma_w^2=2$, $\sigma_b^2=0.1$), 300 random networks per width and one random pair of digit images per seed, hidden layers 1--4 (mean $\pm$ s.d. over five seeds): $N\cdot\mathrm{Var}$ is roughly constant in $N$. (Right) Relative Frobenius change of the empirical NTK after 200 full-batch gradient steps (tanh, two hidden layers, 100 digit images, learning rate $1/\sigma_{\max}(\hat\Theta_0)$; mean $\pm$ s.d. over five seeds), compared with $1/N$ and $1/\sqrt N$ reference lines anchored at the smallest width. Computed for this survey.}\label{fig:finite}
+\end{figure}
+
+\subsection{Benchmark performance}
+
+\begin{table}[t]
+\caption{Reported CIFAR-10 test accuracies (\%) for kernels and trained networks. Rows come from different papers with different preprocessing and augmentation; compare within a source (e.g.\ \citealp{shankar2020}: kernel vs.\ trained network of the same architecture, both with flips; \citealp{arora2019}: CNTK vs.\ finite CNN, both with global average pooling and depth 11), not down the whole column. ``GAP'': global average pooling. The Myrtle10-Gaussian kernel replaces the ReLU kernel in a compositional (convolution, pooling) kernel by a normalized Gaussian kernel \citep{shankar2020}; we found no statement in that paper that it is the infinite-width limit of a Bayesian or gradient-trained network, so we do not label it NNGP or NTK. The GAP value for the CNN-GP was obtained only after the original publication of \citet{novak2019}, using the Neural Tangents library (their footnote~2).}\label{tab:bench}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}Xr>{\raggedright\arraybackslash}p{0.28\linewidth}@{}}
+\toprule
+\textbf{Method} & \textbf{Accuracy (\%)} & \textbf{Source} \\
+\midrule
+NNGP, fully connected & 55.7 & \citet{lee2018} \\
+CNN-GP, no pooling & 67.1 & \citet{novak2019} \\
+CNN-GP, GAP & 77.4 & \citet{novak2019} \\
+CNTK (vanilla), depth 11 & 65.9 & \citet{arora2019} \\
+CNTK with GAP, depth 11 & 77.4 & \citet{arora2019} \\
+Finite CNN with GAP, depth 11 (trained by SGD) & 82.9 & \citet{arora2019} \\
+Myrtle10-Gaussian kernel & 88.2 & \citet{shankar2020} \\
+Myrtle10-Gaussian kernel + horizontal flips & 89.8 & \citet{shankar2020} \\
+ResNet32 (finite, trained) & 92.5 & \citet{shankar2020} \\
+Myrtle10 CNN + flips (finite, trained) & 93.4 & \citet{shankar2020} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Three patterns are robust across the cited papers: (i) kernels from convolutional architectures far exceed fully connected ones; (ii) global average pooling (and data augmentation) improves kernels substantially; (iii) well-tuned finite networks trained by SGD still outperform their infinite-width kernels on CIFAR-10: by about 3.6 points in the \citet{shankar2020} comparison (Myrtle10 with flips, 89.8 vs.\ 93.4) and by about 5.5 points in the \citet{arora2019} comparison (CNTK with GAP 77.4 vs.\ finite CNN with GAP 82.9). \citet{lee2020} carried out a systematic study of finite versus infinite networks and report that the gap depends on parameterization, learning rate, weight decay and the use of ensembles of finite networks; we refer to that paper for the conditions under which finite networks outperform or match the kernels.
+
+\subsection{Uncertainty}
+
+The NNGP posterior (Eq.~\ref{eq:post}) provides a predictive variance. Figure~\ref{fig:posterior} shows its characteristic behaviour: the uncertainty is small near the training points and grows away from them. \citet{lee2018} observed a correlation between the predictive variance and the error on held-out data. \citet{adlam2021} studied the uncertainty properties of NNGP priors and posteriors more systematically, including an NNGP with a softmax link for classification and the calibration of heuristics that treat classification as regression on one-hot labels, which they find competitive with the best results then reported on a standard benchmark of calibration under dataset shift (they note that newer baselines were not compared). Calibration of \emph{predicted probabilities} is a separate question: Gaussian-likelihood regression-on-labels NNGP predictions are not probabilities, and neural network calibration has been studied extensively for finite networks \citep{guo2017}. We therefore do not claim that NNGP uncertainty is well calibrated in general; this has to be tested on the task at hand.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.52\linewidth]{figs/fig_posterior.pdf}
+\caption{NNGP posterior with a one-hidden-layer ReLU kernel ($\sigma_w^2=2,\ \sigma_b^2=0.1$) on five noisy samples of $\sin(2.5x)$ (observation noise variance $10^{-3}$): posterior mean and $\pm2\sigma$ band from Eq.~\eqref{eq:post}. Computed for this survey.}\label{fig:posterior}
+\end{figure}
+
+\subsection{Trainability and initialization}
+
+The mean-field analysis of Section~\ref{sec:chaos} predicts the depth to which signals propagate. \citet{schoenholz2017} showed that trainable depth scales with the correlation length of the NNGP and diverges at the edge of chaos; \citet{xiao2018} used the same idea for convolutional networks with orthogonal kernels to train vanilla CNNs of up to 10,000 layers. These results are about initialization and early training, not about the final accuracy.
+
+\section{Beyond the Kernel Regime}\label{sec:beyond}
+
+\subsection{Finite-width corrections}
+
+At finite width the output distribution is non-Gaussian and the NTK fluctuates and evolves. \citet{dyer2020} and \citet{yaida2020} developed $1/N$ expansions for finite networks (via Feynman-diagram techniques and a perturbative treatment that tracks the flow of preactivation distributions from layer to layer, respectively). \citet{antognini2019} showed, for single-hidden-layer networks, that the output distribution at initialization is a Gaussian perturbed by the fourth Hermite polynomial, with a perturbation scale inversely proportional to the width, i.e.\ an Edgeworth-type expansion. \citet{hanin2020} showed, for fully connected ReLU networks with zero-initialized biases, that the normalized second moment of the diagonal NTK entry at initialization is bounded above and below by constants times $\exp(5d/n)$ ($d$ the depth, $n$ the common width), and that the mean of its first one-sample SGD update, relative to its mean, is controlled by the same exponential (times $d^2/(n\,n_0)$, with $n_0$ the input dimension); the NTK is therefore random and evolves when $d/n$ stays bounded away from zero. \citet{roberts2022} give a book-length systematic treatment (``effective theory''), in which the depth-to-width ratio is the expansion parameter. \citet{seleznova2022} extended the diagonal-NTK dispersion result of \citet{hanin2020} to the ordered, chaotic and edge-of-chaos initializations: in the limit of large depth and width at fixed ratio, the dispersion grows exponentially with the depth-to-width ratio at the edge of chaos and in the chaotic phase, but tends to one in the ordered phase, and they compare their formulas with simulations of ReLU networks of widths 100--500. Our own experiments (Figure~\ref{fig:finite}) are consistent with these results: the kernel variance scales as $1/N$ at each layer and grows with depth.
+
+\subsection{Lazy training and feature learning}
+
+\citet{chizat2019} showed that the linearized regime can be reached in a general differentiable model by a scaling that makes the parameters barely move; in that regime the model behaves as a kernel method, but in their experiments (e.g.\ VGG-11 on CIFAR-10) it generalizes worse than the same architecture trained non-lazily. \citet{fort2020} found empirically that for realistic networks the NTK changes substantially early in training and that this change is important for performance. \citet{aitchison2020} argued that the fixed kernel of an infinite Bayesian network precludes representation learning, which may explain the inferior performance of infinite networks, and proposed infinite networks with bottlenecks as a tractable alternative that allows representation learning. \citet{vyas2023} report that feature-learning networks trained online have consistent loss curves and point-wise predictions across widths on simple tasks and at early times, while finite-width deviations grow for harder tasks and later times; see the paper for the conditions.
+
+\subsection{Mean-field and $\mu$P}
+
+For two-layer networks with $1/N$ output scaling the training dynamics converge to a nonlinear Wasserstein gradient flow on the distribution of neurons \citep{mei2018,chizat2018}: features move, but the limit is no longer a Gaussian process. \citet{yang2021} classified a natural space of parameterizations (``abc-parameterizations'') that contains the standard, NTK and mean-field parameterizations, showed that any parameterization in this space either admits feature learning or has kernel gradient descent as its infinite-width dynamics, but not both, and identified the \emph{maximal update parameterization} ($\mu$P), in which every layer learns features in the limit. A practical consequence is hyperparameter transfer: optimal hyperparameters found on narrow models transfer to wide ones \citep{yang2021mup}. \citet{bordelon2022} derived a dynamical mean-field theory (DMFT) that tracks the evolution of the kernels themselves during feature-learning training. The kernel regime is thus the \emph{lazy} point of a family of limits, not the only infinite-width limit.
+
+\section{A Map of the Regimes}\label{sec:regimes}
+
+The preceding sections describe several infinite-width limits that are easy to conflate. This section puts them side by side. Two choices define a limit: what is random or trained (a prior only, Bayesian conditioning, the readout layer only, or all weights), and how the output scale and the learning rate scale with the width $N$.
+
+\subsection{One exponent separates the kernel limit from feature learning}
+
+We summarize an argument of \citet{pehlevan2023}, who present it in a modified form from \citet{bordelon2022} and credit the conditions to the Tensor Programs line of work \citep{yang2021}. It is stated there for a multilayer perceptron trained by full-batch gradient flow on a dataset of fixed size. Write the output as $f=h^{(L)}/\gamma$ with $\gamma=\gamma_0N^{d}$ and the learning rate as $\eta=\eta_0\gamma^2N^{-c}$, where $h^{(L)}$ is the last pre-activation and $\gamma_0,\eta_0=O(1)$, and let the weight scalings be free. Requiring (i) $O(1)$ pre-activations at initialization, (ii) predictions that evolve in $O(1)$ time, and (iii) hidden features that evolve in $O(1)$ time, they find that (iii) holds only for $d=\tfrac12$; any $d<\tfrac12$ gives kernel behaviour, and $d=0$ is the NTK parameterization. If the raw learning rate is additionally required to be $O(1)$, the parameterization is unique, and it is equivalent to $\mu$P of \citet{yang2021}. For $d=\tfrac12$ they derive a dynamical mean-field theory with time-dependent kernels, which are deterministic at infinite width if the kernels concentrate (the notes state this as a condition), and for $\gamma_0=o(1)$ it returns the static NTK. This agrees with the classification of \citet{yang2021} quoted in Section~\ref{sec:beyond}. We have not re-derived it.
+
+\subsection{The regimes side by side}
+
+Table~\ref{tab:regimes} lists the regimes discussed in this survey. The rows are not nested limits of one family: rows~1--2 concern the prior, rows~3--5 differ in learning rate and width, and row~6 differs in the exponent $d$ above.
+
+\begin{table}[t]
+\caption{Regimes of wide networks. ``Correction'' gives the leading finite-width effect, or the way the description ends, as reported in the cited works; all statements hold under the assumptions of those works (mostly multilayer perceptrons, squared loss, full-batch gradient flow or small steps).}\label{tab:regimes}
+\footnotesize
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.21\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Regime} & \textbf{Defined by} & \textbf{Limiting description} & \textbf{Correction, or where it ends} \\
+\midrule
+1.~NNGP prior & $N\to\infty$ at fixed depth; no training & $f\sim\mathcal{GP}(0,K^{(L+1)})$, Eq.~\eqref{eq:rec} & Non-Gaussian at order $1/N$; at criticality the leading finite-width corrections grow linearly with depth, i.e.\ as $L/N$ \citep{roberts2022} \\
+2.~NNGP posterior & Prior and Gaussian likelihood & GP regression with $K$, Eq.~\eqref{eq:post}; hidden representations do not learn \citep{roberts2022} & As in row~1 \\
+3.~Lazy (NTK) & All weights trained, squared loss, small step; $d<\tfrac12$ ($d=0$: NTK parameterization) & Gaussian ensemble with mean $\Theta(x_*,X)\Theta^{-1}y$, Eqs.~\eqref{eq:ntksol},~\eqref{eq:ensemble}; static kernel & Below a critical learning rate, $\|\Theta_t-\Theta_0\|_F=O(N^{-1/2})$ \citep{lee2019}; perturbative $1/N$ expansions \citep{dyer2020,bahri2023} and the neural tangent hierarchy \citep{huang2020} \\
+4.~Near-kernel, finite width & Large but finite $N$; learning rate below critical & Kernel plus $1/N$ corrections; the NTK moves by a small relative amount (``weak'' feature learning, \citealp{bahri2023}) & Controlled by $L/N$ \citep{hanin2020,roberts2022}; for $L/N\gg1$ there is no effective description \citep{roberts2022} \\
+5.~Catapult & Learning rate between $2/\lambda_0$ and a model-dependent maximum; $\lambda_0$ is the largest eigenvalue of the NTK at initialization, with the normalization $\Theta=\frac1m\sum_\mu\partial_\mu f\,\partial_\mu f$ over $m$ training samples used by \citet{lewkowycz2020} (a scalar in the single-sample model) & The kernel changes by $O(1)$ at large $N$ (``strong'' feature learning); loss rises early, then falls \citep{bahri2023} & Diverges above the maximum rate ($4/\lambda_0$ in the minimal model \citep{lewkowycz2020,bahri2023}; \citet{lewkowycz2020} report empirically $\approx 12/\lambda_0$ for ReLU networks, so the constant is not universal) \\
+6.~Rich ($\mu$P, mean-field) & $d=\tfrac12$, i.e.\ $f=h^{(L)}/(\gamma_0\sqrt N)$ & Deterministic DMFT with kernels that evolve in time; not a GP \citep{bordelon2022,pehlevan2023} & Fluctuations of the DMFT order parameters of order $N^{-1/2}$ \citep{bordelon2023}; consistency across widths reported empirically \citep{vyas2023} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{When do the NNGP posterior and the NTK prediction coincide?}
+
+Both are Gaussian-process predictors built from a kernel, which invites the question of when they agree. If the initial function is $f_0\sim\mathcal{GP}(0,K)$ with $K=K^{(L+1)}$ and training reaches the solution~\eqref{eq:ntksol}, then $f_\infty(x)=f_0(x)-A(x)\big(f_0(X)-y\big)$ with $A(x)=\Theta(x,X)\Theta(X,X)^{-1}$, and the law of $f_\infty$ is Gaussian with
+\begin{equation}
+\mathbb{E}\,f_\infty(x)=A(x)\,y,\qquad
+\mathrm{Cov}\big(f_\infty(x),f_\infty(x')\big)=K(x,x')+A(x)K(X,X)A(x')^{\top}-A(x)K(X,x')-K(x,X)A(x')^{\top}.\label{eq:ensemble}
+\end{equation}
+This is the form given by \citet{lee2019} and in the lectures of \citet{bahri2023}. When training is restricted to the readout layer, $\Theta=K$, then $A(x)=K(x,X)K(X,X)^{-1}$ and~\eqref{eq:ensemble} reduces to the noise-free NNGP posterior: mean $K(x,X)K(X,X)^{-1}y$ and covariance $K(x,x')-K(x,X)K(X,X)^{-1}K(X,x')$. Otherwise the mean uses $\Theta$ in place of $K$ and the covariance does not reduce to the posterior covariance. The identity is elementary; we state it because it fixes exactly which finite-network procedure each kernel describes (Table~\ref{tab:nngpntk}). We checked~\eqref{eq:ensemble} and the reduction against Monte Carlo and exact linear algebra (Appendix~\ref{app:num}). The NNGP posterior with observation noise $\sigma_\varepsilon^2>0$ is the corresponding Bayesian procedure with a Gaussian likelihood, and the noise-free case is its limit $\sigma_\varepsilon^2\to0$.
+
+\subsection{Which description for which question}
+
+\begin{itemize}
+\item \emph{Prior, initialization, signal propagation, exact Bayesian inference at infinite width:} the NNGP (Sections~\ref{sec:deep} and~\ref{sec:apps}); its depth-to-width corrections are given by rows~1 and~4 of Table~\ref{tab:regimes}.
+\item \emph{Prediction of a wide network trained with a small step on the squared loss:} the NTK, as long as the kernel is static (row~3); finite networks trained this way deviate by a relative amount that our small simulation found to decay roughly as $1/N$ (Figure~\ref{fig:finite}).
+\item \emph{Learning rates above the critical one, or networks whose kernel visibly moves:} rows~5 and~6. The kernel then ceases to describe the trained network, which is consistent with the finite-versus-infinite gaps reported in Section~\ref{sec:emp}: tuned finite networks beat their kernels by about 3.6 and 5.5 points on CIFAR-10 in the two same-source comparisons of Table~\ref{tab:bench}, \citet{fort2020} report that the NTK changes substantially early in training and that this matters for performance, and \citet{chizat2019} found that lazy training generalized worse than non-lazy training in their experiments.
+\item \emph{Hyperparameter transfer and wide feature-learning networks:} $\mu$P (row~6; \citealp{yang2021mup}).
+\end{itemize}
+In summary: (a) at initialization the NNGP is an accurate description of the prior of wide networks, and its kernel analysis explains initialization heuristics; (b) kernel predictions are useful as strong baselines and as small-data learners, and give exact Bayesian inference without sampling; (c) kernel dynamics do not explain the generalization of the best-performing networks, because those learn features. These are not competing views but different rows of Table~\ref{tab:regimes}.
+
+
+\section{Numerical Experiments}\label{sec:exp}
+
+Most statements in this survey are quoted from the literature. To check the ones that can be checked on a laptop, and to test where the quoted heuristics stop describing trained networks, we ran the experiments summarized in Table~\ref{tab:exp}; the settings, all numbers and all figures are in Appendices~\ref{app:num}--\ref{app:cifar}, and the code is in the accompanying repository (Appendix~\ref{app:num}). All experiments use fully connected networks in the NTK parameterization, hand-written backpropagation (NumPy), five random seeds, and report mean $\pm$ standard deviation over seeds unless stated. They are checks of quoted claims, not new theory, and their scope is limited to the small settings listed in Section~\ref{sec:lim}.
+
+\begin{table}[t]
+\caption{Summary of the numerical experiments. ``Gap'' is the relative $\ell_2$ difference between the test predictions of a trained finite network and the infinite-width NTK prediction; $L$: hidden layers, $N$: width.}\label{tab:exp}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{0.12\linewidth}@{}}
+\toprule
+\textbf{Quantity} & \textbf{Result} & \textbf{Details} \\
+\midrule
+Closed-form kernels (Table~\ref{tab:closed}) & erf formulas agree with quadrature to $1.4\times10^{-15}$; ReLU limited by quadrature of non-smooth integrands, consistent with Monte Carlo & App.~\ref{app:num} \\
+NNGP and NTK recursions & errors decrease with width and with the number of averaged networks (NTK: $0.102\to0.015$ relative) & App.~\ref{app:num} \\
+Fluctuations of the kernel & $\mathrm{Var}[\hat K^{(l)}]\propto N^{-1}$ (log-log slopes $-0.97$ to $-1.00$); prefactor grows with depth & App.~\ref{app:num} \\
+NTK drift during training & decreases with width, but no clean rate: slope $-0.78\pm0.04$ (100 images), $-0.57\pm0.11$ (digits) and $-0.35\pm0.10$ (MNIST) with 1200 images & App.~\ref{app:num}, \ref{app:mnist} \\
+Gap, trained network vs.\ NTK & $0.10$--$1.25$ (100 digit images); $0.10$--$0.60$ (digits) and $0.17$--$0.80$ (MNIST) with 1200 images; does not collapse onto a function of $L/N$ & App.~\ref{app:num}, \ref{app:mnist} \\
+Ensemble-mean bias & consistent with $0$ at 100 images; clearly positive with 1200 images and increasing with $L/N$ & App.~\ref{app:mnist} \\
+CIFAR-10, kernels vs.\ trained networks & Kernel ridge regression $48.6$--$50.5\%$ vs.\ $38.4$--$40.2\%$ for untuned networks ($N=256$--$4096$, 100 gradient steps) on 10000 training images (CPU run, 5000 images: $44.5$--$47.0\%$ vs.\ $38.0$--$39.6\%$); network--NTK gap $0.22\to0.13\to0.07$ for $N=256,1024,4096$ & App.~\ref{app:cifar} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{What the checks support.} The recursions and closed forms of Sections~\ref{sec:rec} and~\ref{sec:ntk} reproduce the empirical kernels of finite networks, with errors that shrink as the width grows. The variance of the kernel entries decays as $1/N$ at fixed depth, as in Section~\ref{sec:single}. The NTK moves less as the width increases, but the measured decay is slower than $N^{-1}$ in our range and depends on the dataset and on the training-set size, so we do not claim an asymptotic rate.
+
+\paragraph{What they qualify.} The statement that finite-width corrections are controlled by the single ratio $L/N$ \citep{hanin2020,roberts2022} concerns the moments of the kernel at initialization. For the prediction of a trained network we find that the gap to the NTK prediction does not collapse as a function of $L/N$ alone in our setting, and that the ensemble-mean prediction differs measurably from the NTK prediction once the training set is large enough to resolve it (1200 images); the difference grows with $L/N$ but not proportionally. We read this as a limit of using $L/N$ as a predictor of the trained network's deviation, not as a contradiction of the results on the kernel.
+
+\paragraph{What we did not run, and why.} A sweep of width and output scale (or of NTK versus mean-field scaling) that measures the NTK drift and the gap to the lazy limit would repeat \citet{geiger2020} (fully connected and convolutional networks on MNIST, Fashion-MNIST, EMNIST and CIFAR-10: crossover at $\alpha^\star\sim h^{-1/2}$, kernel change, fluctuations $\sim h^{-1/2}$) and, for two-layer networks, \citet{xu2025}, so we cite these instead. For one hidden layer the empirical kernel is an average of $N$ independent identically distributed terms (Section~\ref{sec:single}), so its variance is exactly $1/N$ times the variance of one term; the general finite-width recursion is given by \citet{roberts2022}. We therefore do not state a new formula for it.
+
+
+\section{Applications}\label{sec:apps}
+
+\paragraph{Exact Bayesian inference.} Equation~\eqref{eq:post} with the NNGP kernel is a closed-form posterior for an (infinitely wide) Bayesian neural network, with no MCMC or variational approximation, which is attractive for small-data problems in which uncertainty matters.
+
+\paragraph{Architecture and initialization design.} The variance and correlation maps (Eqs.~\ref{eq:var}--\ref{eq:corr}) give criteria for initialization scales and activation choices (Section~\ref{sec:chaos}). Searching over architectures can be done on the kernel alone, since the kernel is a function of the architecture and not of any trained weights.
+
+\paragraph{Dataset distillation.} \citet{nguyen2021} use the exact kernel of infinitely wide convolutional networks as the learning algorithm inside a kernel-based meta-learning objective, optimizing a small synthetic dataset so that kernel ridge regression on it performs well on the full data. Their KIP algorithm updates the support images (and optionally labels) by gradient-based minimization of the kernel ridge-regression loss; their Label Solve algorithm instead solves for the support labels in closed form, via a pseudo-inverse, with the images fixed.
+
+\paragraph{Software.} Neural Tangents \citep{novak2020} provides exact and Monte-Carlo NNGP/NTK kernels for architectures expressed in a JAX-based API, including convolutional and residual networks.
+
+\paragraph{Scalability.} The $O(n^3)$ cost of exact GP inference is a standard obstacle: \citet{rasmussen2006} (their Chapter~8) state that for $n>10{,}000$ both storing the Gram matrix and solving the linear systems were prohibitive on the workstations of their time, so the practical limit today depends on hardware and we give no figure; with structured kernels (e.g.\ convolutional with pooling) the Gram matrix is also expensive to \emph{compute} because the pairwise kernels involve spatial positions. Reduced-rank (Nystr\"om-type) approximations and conjugate-gradient solvers are treated in \citet{rasmussen2006}, Chapter~8, but we do not review their use for NNGPs.
+
+\section{Open Problems}\label{sec:open}
+
+The following questions remain open in the literature reviewed here; limitations of this survey itself are listed separately in Section~\ref{sec:lim}.
+
+\begin{enumerate}
+\item \textbf{Feature learning at scale.} A theory that predicts generalization of feature-learning networks, beyond kernel regimes, in the practically relevant (depth $\propto$ width) regime \citep{roberts2022,bordelon2022}.
+\item \textbf{Non-asymptotic guarantees.} Quantitative rates for NNGP/NTK convergence with explicit dependence on depth, width and data; the present results are often qualitative or require polynomially large widths \citep{allenzhu2019,du2019}.
+\item \textbf{Realistic architectures.} Transformers with few heads, normalization, and optimizers other than SGD (e.g.\ Adam) are far from the setting in which kernel results are proven; infinite-head limits are informative but not the practical regime \citep{hron2020}.
+\item \textbf{Calibration and out-of-distribution behaviour.} Whether NNGP predictive uncertainty is reliable under distribution shift is an empirical question; \citet{adlam2021} report competitive calibration on one benchmark, which is not a general guarantee.
+\item \textbf{Scalable exact inference.} Making NNGP/NTK regression practical for large $n$.
+\item \textbf{Crossovers between regimes.} Which row of Table~\ref{tab:regimes} describes a given trained network depends on its parameterization, initialization, learning rate, depth, width and data, and the criteria we found cover only parts of this space. \citet{chizat2019} give a general sufficient condition for lazy training under squared loss, namely that the scale $\kappa_h(w_0)=\|h(w_0)-y^\star\|\,\|D^2h(w_0)\|/\|Dh(w_0)\|^2$ is much smaller than one, with a quantitative bound (their Theorem~2.3) that requires Lipschitz constants of the model and of its differential; it is a condition for laziness and does not distinguish the other rows. For fully connected networks with an output scale $\alpha$ and width $h$, \citet{geiger2020} find empirically a crossover between lazy and feature training at $\alpha^\star\sim h^{-1/2}$ and report that which regime generalizes better depends on architecture and data. \citet{kalra2023} map early-training regimes empirically as functions of the learning rate in units of the initial top Hessian eigenvalue, depth and width, with critical values that depend on depth, width, loss function and architecture class, for networks at critical initialization trained with vanilla SGD (the authors note that other initializations, parameterizations and optimizers may differ). \citet{xu2025} derive phase diagrams exactly for a one-hidden-layer linear network on one-dimensional data and test them on nonlinear networks, and \citet{fischer2024} link feature learning to criticality for Bayesian fully connected networks; their self-consistent kernel equations are exact in the proportional limit, but the quantitative results (erf activations) use a perturbative solution that the authors state is valid only for $P/N\ll1$. For finite-width deviations, \citet{roberts2022} say only that an aspect ratio $r^\star$ separates an effective from an ineffective description, without a general value; \citet{seleznova2022} give dispersion formulas for ReLU multilayer perceptrons; \citet{matveev2026} report, in a preliminary study of one convolutional family and one task, that the dispersion approximately collapses as a function of $L/C$ only at critical initialization; and \citet{atanasov2022} observe empirically, for polynomial regression with ReLU networks, a transition to variance-limited generalization at a training-set size scaling as $\sqrt N$. To the best of our knowledge, we did not find a general criterion that assigns a trained network of arbitrary architecture on arbitrary data to a row of Table~\ref{tab:regimes}; however, this does not imply that none exists.
+\item \textbf{Heavy-tailed and structured priors.} Beyond Gaussian weights, e.g.\ stable processes \citep{favaro2020} and other weight laws.
+\end{enumerate}
+
+\section{Limitations of This Survey}\label{sec:lim}
+
+We cover the main line of work (2016--2023) and selected later results; the literature on high-dimensional (proportional-regime) generalization, on NTK-based analyses of specific tasks, and on applications in reinforcement learning, generative modelling and physics-informed networks is large and only touched on. Empirical numbers are taken from the original papers and should be checked against them before reuse. The numerical checks of Appendix~\ref{app:num} use fully connected networks of moderate size on two small real datasets (digits and MNIST, with training sets of at most 1200 images) and, in a benchmark, on CIFAR-10 with 5000 and 10000 training images; claims about large-scale empirical performance are quoted from the literature and were not re-run.
+
+\section{Conclusion}\label{sec:concl}
+
+A wide randomly initialized network is a Gaussian process, and, in the kernel parameterization, a wide trained network is a kernel machine. The derivations are short, the closed-form kernels are explicit (Table~\ref{tab:closed}), and the recursions~\eqref{eq:rec} and~\eqref{eq:ntkrec} can be checked numerically in minutes, as we did. The correspondence gives exact Bayesian inference for deep architectures, explains initialization at the edge of chaos, and provides small-data baselines. Its limitation is equally clear: hidden representations do not learn in the kernel limit, and the best-performing models do. Current research therefore concentrates on limits that retain feature learning ($\mu$P, mean-field, DMFT), on finite-width expansions, and on extending the kernel viewpoint to realistic architectures.
+
+\appendix
+\makeatletter
+\renewcommand{\@seccntformat}[1]{Appendix \csname the#1\endcsname:\quad}
+\makeatother
+\section{Numerical Verification Performed for This Survey}\label{app:num}
+
+All checks use the code in the accompanying open-source repository (\vf{repository URL}), written in Python with NumPy and SciPy (no deep-learning framework; the backpropagation used for the NTK is hand-written and tested against finite differences). \emph{Networks:} fully connected, in the NTK parameterization of Table~\ref{tab:param}, with $1$--$16$ hidden layers of equal width $N$ ($32$--$2500$); ReLU with $(\sigma_w^2,\sigma_b^2)=(2,0.1)$ unless stated, erf and tanh where stated. \emph{Data:} the scikit-learn handwritten-digits set (1797 real images, $8\times8$ pixels, $d=64$); pixels are scaled to $[0,1]$, centred per feature and rescaled so that $\overline{\|x\|^2}/d=1$; for the training experiments the label is $+1$ for even and $-1$ for odd digits, and subsets (5--200 images) are drawn afresh for every seed. \emph{Replication:} every stochastic check was repeated with five independent seeds (0--4), and we report mean $\pm$ sample standard deviation over seeds ($n=5$); deterministic checks are single values. Gaussian expectations use two-dimensional Gauss--Hermite quadrature of order $120$ unless stated. The experiments that depend on the data were repeated on MNIST (last paragraph before the limitations); larger networks and datasets (for instance CIFAR-10) were not run, see the end of this appendix. Results on the digits set:
+\begin{itemize}
+\item \textbf{Closed forms (Table~\ref{tab:closed})}: the erf, erf-derivative and bump formulas agree with quadrature to $1.4\times10^{-15}$ (maximum absolute error over four covariance matrices). The ReLU and ReLU-derivative formulas agree to $5\times10^{-4}$ and $1.9\times10^{-2}$, which is limited by the quadrature of non-smooth integrands, not by the formulas: against Monte Carlo with $4\times10^6$ samples (three random covariances per seed, five seeds) the deviation is of the size of the Monte Carlo error ($\max|z|$ per seed, in Monte Carlo standard errors: $1.2\pm0.7$ for ReLU, $1.6\pm0.8$ for its derivative, $1.1\pm0.5$ for erf, $1.0\pm0.3$ for its derivative, $0.9\pm0.3$ for the bump). The alternative bump expression $\exp(-\tfrac12(S_{11}+S_{22})+S_{12})$ differs by $0.36$ in quadrature and gives $|z|\approx(2.1\pm0.3)\times10^{3}$ in Monte Carlo. The Cho--Saul arc-cosine kernel $k_1$ is exactly twice the ReLU Gaussian expectation (ratio $2.000$).
+\item \textbf{Recursion~\eqref{eq:rec}}: 12 digit images, four hidden layers, $N=2500$, 20 networks averaged. Maximum absolute error divided by the largest recursion entry, per layer: $0.010\pm0.001$, $0.019\pm0.006$, $0.023\pm0.006$, $0.024\pm0.012$ for ReLU and $0.010\pm0.002$, $0.015\pm0.004$, $0.017\pm0.003$, $0.013\pm0.003$ for erf (layers 1--4). We did not separate Monte Carlo error from any systematic error in this check; the NTK check below shows the error decreasing with the width and the number of networks.
+\item \textbf{$1/N$ scaling of kernel fluctuations}: $N\cdot\mathrm{Var}[\hat K^{(l)}(x,x')]$ for one random pair of digit images per seed, widths $N=64,\dots,1024$, 300 networks per width and seed. Averaged over widths it equals $5.2,12.6,26.0,44.7$ for layers 1--4 and shows no trend in $N$; the fitted log-log slope of $\mathrm{Var}$ against $N$ is $-0.97\pm0.03$, $-1.00\pm0.02$, $-1.00\pm0.02$, $-0.99\pm0.04$ (Figure~\ref{fig:finite}, left). The prefactor grows with the layer index.
+\item \textbf{$\chi_1$}: tanh with $(\sigma_w^2,\sigma_b^2)=(1.5,0.3),(0.8,0.1),(2.5,0.05)$ gives $\chi_1=0.742,0.584,1.134$; the finite-difference slope of the correlation map at $c=1$ is $0.742,0.584,1.133$; $\gamma'(q^\ast)=0.318,0.415,0.428$. For tanh with $\sigma_b=0$ and small $q$, $\chi_1\to\sigma_w^2$ ($0.900$ for $\sigma_w^2=0.9$; $1.000$ for $\sigma_w^2=1$). For ReLU $\mathbb{E}[\phi'^2]=0.5$.
+\item \textbf{NTK recursion~\eqref{eq:ntkrec} and gradients}: three hidden ReLU layers with biases, 12 digit images. Maximum absolute error divided by the largest NTK entry between the recursion and the average of the empirical NTK over random networks: $0.102\pm0.018$ for $(N,\text{networks})=(500,8)$, $0.037\pm0.010$ for $(1000,8)$, $0.027\pm0.011$ for $(2000,8)$ and $0.015\pm0.005$ for $(2000,32)$, decreasing with $N$ and with the number of networks, consistent with Monte Carlo error. The hand-written backpropagation agrees with central finite differences to $3.9\times10^{-11}$. The readout-only kernel $K^{(L+1)}$ differs from $\Theta$ by $0.737\pm0.002$ of the largest NTK entry (same normalization), so the two kernels are different in this example.
+\item \textbf{NTK drift} (tanh, two hidden layers, $\sigma_w^2=1$, $\sigma_b^2=0.01$, 100 digit images, learning rate $1/\sigma_{\max}(\hat\Theta_0)$, 200 full-batch steps): the relative Frobenius change $\|\hat\Theta_T-\hat\Theta_0\|_F/\|\hat\Theta_0\|_F$ for $N=50$, $100$, $200$, $400$, $800$, $1600$ is $1.16\pm0.26$, $0.81\pm0.21$, $0.49\pm0.07$, $0.27\pm0.06$, $0.15\pm0.02$, $0.081\pm0.013$. It decreases with width, with a log-log slope of $-0.78\pm0.04$ over the whole range; the local slopes between neighbouring widths are $-0.53,-0.73,-0.87,-0.84,-0.89$. The drift is therefore not small at the smallest widths, and in this range the decay lies between $1/\sqrt N$ and $1/N$ without establishing either rate (Figure~\ref{fig:finite}, right).
+\item \textbf{NNGP posterior versus NTK ensemble} (two-hidden-layer ReLU kernels from Eqs.~\eqref{eq:rec} and~\eqref{eq:ntkrec} with $\sigma_w^2=2$, $\sigma_b^2=0.1$, five training and two test digit images, $2\times10^6$ Monte Carlo draws of $f_0\sim\mathcal{GP}(0,K)$): the Monte Carlo mean and covariance of Eq.~\eqref{eq:ensemble} deviate from the formulas by $(5.1\pm2.6)\times10^{-4}$ and $(1.1\pm0.7)\times10^{-3}$, against Monte Carlo error scales of $(7.9\pm1.0)\times10^{-4}$ and $(1.3\pm0.3)\times10^{-3}$. With $\Theta=K$ the formulas coincide with the noise-free NNGP posterior to $5\times10^{-16}$. With the NTK, the posterior means differ by up to $0.14\pm0.07$ and the covariances by up to $0.076\pm0.017$ (maximum absolute entry). These are examples, not a general statement about the size of the difference.
+\item \textbf{GP posterior and ODE}: Eq.~\eqref{eq:post} versus Gaussian conditioning: difference $0$ to machine precision; closed-form $f_t$ versus the numerically integrated ODE: $(4.1\pm2.6)\times10^{-12}$; Eq.~\eqref{eq:ntksol} versus the integrated joint dynamics at $t=80$: $(2.8\pm2.6)\times10^{-12}$.
+\end{itemize}
+
+\paragraph{Reproduction of the dispersion of the NTK at initialization.} \citet{seleznova2022} study ReLU networks in the standard parameterization with zero-initialized trainable biases and show that the dispersion $\mathbb{E}[\Theta^2(x,x)]/\mathbb{E}^2[\Theta(x,x)]$ at initialization depends on $\lambda=L/M$, with a limit that depends on the phase ($a=\sigma_w^2/2$: ordered $a<1$, edge of chaos $a=1$, chaotic $a>1$). We repeated this experiment for widths $M\in\{100,200,500\}$ (input dimension equal to $M$), $\sigma_w^2\in\{0.8,2,3.5\}$, $\lambda\in\{0.05,\dots,0.5\}$, 500 initializations per estimate, and five independent repetitions (a fixed unit-norm input per repetition). Their closed forms are overlaid only where we transcribed them reliably: their Eq.~(8), the limit in the chaotic phase and for the weights-only part $\Theta_W$ in all phases, and their Eq.~(34) for the bias part $\Theta_b$; we did not overlay their expression for the edge of chaos (Eq.~(9)), whose transcription we could not verify. We use a split-sample estimator for the ratio (one half of the initializations for the second moment, an unbiased square of the mean from the other half), which is not necessarily identical to theirs. Results (Figure~\ref{fig:repro}; Figure~\ref{fig:reproparts} for the two parts): (i) in the ordered phase the dispersion is $1.00$ for all $\lambda$ and $M$ (range of means $0.989$--$1.02$, s.d. over repetitions at most $0.03$), as predicted; (ii) in the chaotic phase it grows with $\lambda$ and agrees with Eq.~(8) within the seed-to-seed scatter for $\lambda\le0.3$ (for $M=500$: $1.28\pm0.10$, $1.42\pm0.19$, $2.05\pm0.59$, $3.0\pm1.2$ at $\lambda=0.05,0.1,0.2,0.3$ against $1.20,1.45,2.12,3.12$); (iii) at the edge of chaos it lies between the two (for $M=500$ and $\lambda=0.3$: $1.98\pm0.30$); (iv) for $\lambda\ge0.4$ the estimator is heavy-tailed (the s.d. over repetitions is comparable to the mean in several chaotic-phase cells, for example $11\pm17$ at $M=500$, $\lambda=0.5$ against $6.9$), so we claim only the qualitative ordering ordered $<$ edge of chaos $<$ chaotic there; (v) the weights-only part is close to Eq.~(8) in all three phases within large scatter, and the bias part is $1.00$ in the ordered phase (s.d. at most $0.03$) and follows $e^{5\lambda}$ for $\sigma_w^2=3.5$ within scatter for $\lambda\le0.4$. This reproduces the qualitative claims of \citet{seleznova2022}; it does not test their theorem at the precision of the large-width limit, because the scatter at the larger $\lambda$ is large.
+
+\paragraph{Gap between a trained finite network and the infinite-width NTK prediction.} Table~\ref{tab:regimes} (row~4) quotes that the corrections at finite width are controlled by $L/N$ \citep{hanin2020,roberts2022}. We checked how the prediction of a trained finite network deviates from the NTK prediction. We did not find an earlier measurement of exactly this quantity as a function of $L$ and $N$ (which does not imply that none exists); related measurements are reported by \citet{lee2020}, \citet{geiger2020}, \citet{vyas2023} and \citet{matveev2026}. This check is offered as a verification of a quoted claim, not as a new result. Setup: 100 training and 200 test digit images with $\pm1$ parity labels; centred ReLU networks ($f-f_0$) with $\sigma_w^2=2$ (edge of chaos), $\sigma_b^2=0.1$, depths $L\in\{1,2,4,8,16\}$ and widths $N\in\{32,\dots,512\}$; 300 full-batch gradient steps with the learning rate $1/\sigma_{\max}(\Theta_\infty(X,X))$; the infinite-width reference is the discrete-step gradient-descent solution in the NTK (eigendecomposition). The gap is the relative $\ell_2$ distance of the two test predictions, one network per cell and seed, five seeds. No run diverged. Results (Figure~\ref{fig:gap}): the gap decreases with width at fixed depth and increases with depth at fixed width; it ranges from $0.10\pm0.01$ ($N=512$, $L=1$) to $1.25\pm0.08$ ($N=32$, $L=16$). The fitted exponents of the gap are between $-0.43$ and $-0.27$ in $N$ (at $L=1,\dots,16$) and between $+0.48$ and $+0.64$ in $L$ (at $N=32,\dots,512$). The gap does \emph{not} collapse onto a function of $L/N$: at $L/N=1/32$ the gap is $0.35\pm0.03$, $0.32\pm0.03$, $0.34\pm0.02$, $0.44\pm0.05$, $0.59\pm0.05$ for $(N,L)=(32,1),(64,2),(128,4),(256,8),(512,16)$, i.e.\ approximately constant for $L\le4$ and increasing beyond. Since a single network contains the fluctuation from one initialization to another, we repeated the measurement with ensembles of 12 networks per cell and seed (widths up to 256) and estimated the squared relative bias of the ensemble mean with the finite-ensemble noise term subtracted. The estimated squared bias is consistent with zero in every cell (mean over seeds between $-2\times10^{-3}$ and $+9\times10^{-3}$, with s.d. over seeds of similar or larger size), and the fluctuation term accounts for essentially the whole gap (for instance $0.342\pm0.020$ against $0.340\pm0.020$ at $N=128$, $L=4$). So in this experiment the deviation of a single trained network from the NTK prediction is dominated by initialization-to-initialization fluctuation, whose size grows with depth and decreases with width; the mean correction, which the literature expresses as $L/N$, is below the resolution of this experiment, and the experiment therefore neither confirms nor contradicts the $L/N$ statement of Table~\ref{tab:regimes} for the mean. This holds for training sets of 100 images; with 1200 training images the bias is resolved (last paragraph of this appendix section before the limitations).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figs/fig_repro.pdf}
+\caption{Dispersion $\mathbb{E}[\Theta^2]/\mathbb{E}^2[\Theta]$ of the NTK at initialization for ReLU networks in the standard parameterization with zero-initialized biases, against $\lambda=L/M$ (mean $\pm$ s.d. over five repetitions; lower error arms truncated at $90\%$ of the mean for display on the logarithmic axis). Dashed: Eq.~(8) of \citet{seleznova2022}, the chaotic-phase limit. Computed for this survey.}\label{fig:repro}
+\end{figure}
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figs/fig_repro_parts.pdf}
+\caption{Weights-only (left) and bias (right) parts of the NTK dispersion for $M=500$. Dashed lines: Eq.~(8) (left, all phases) and Eq.~(34) (right) of \citet{seleznova2022}. Mean $\pm$ s.d. over five repetitions, lower arms truncated for display. Computed for this survey.}\label{fig:reproparts}
+\end{figure}
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figs/fig_gap.pdf}
+\caption{Relative $\ell_2$ gap between the test predictions of a trained finite ReLU network and the infinite-width NTK prediction (digits, $\sigma_w^2=2$, $\sigma_b^2=0.1$, 300 gradient steps; mean $\pm$ s.d. over five seeds). Left: against $L/N$ (the curves for different widths do not collapse). Right: against width at fixed depth. Computed for this survey.}\label{fig:gap}
+\end{figure}
+
+\section{Replication on MNIST and Larger Training Sets}\label{app:mnist}
+
+This appendix repeats the data-dependent checks of Appendix~\ref{app:num} on a second dataset and with larger training sets.
+
+\paragraph{Replication on MNIST.} The data-dependent checks above (training sets of at most 200 images) were repeated on the MNIST training set (60000 images, $28\times28$, $d=784$; same preprocessing, same parity labels, subsets drawn from the full set, identical hyperparameters, five seeds). Recursion~\eqref{eq:rec} (maximum absolute error over the largest entry, layers 1--4): $0.010\pm0.003$, $0.019\pm0.005$, $0.024\pm0.011$, $0.027\pm0.010$ (ReLU) and $0.010\pm0.002$, $0.013\pm0.002$, $0.015\pm0.003$, $0.015\pm0.004$ (erf). Kernel fluctuations: $N\cdot\mathrm{Var}[\hat K^{(l)}]$ averaged over widths $4.6,10.7,22.3,39.0$ (layers 1--4) with fitted slopes of $\mathrm{Var}$ against $N$ of $-1.01\pm0.02$, $-1.00\pm0.04$, $-0.99\pm0.03$, $-1.02\pm0.06$. NTK recursion~\eqref{eq:ntkrec}: $0.065\pm0.016$, $0.048\pm0.018$, $0.033\pm0.005$, $0.017\pm0.006$ for $(N,\text{networks})=(500,8),(1000,8),(2000,8),(2000,32)$; readout-only kernel versus $\Theta$: $0.739\pm0.001$ of the largest entry. NTK drift for $N=50,\dots,1600$: $0.82\pm0.19$, $0.54\pm0.08$, $0.36\pm0.06$, $0.22\pm0.04$, $0.125\pm0.018$, $0.065\pm0.006$, with log-log slope $-0.72\pm0.06$ (local slopes $-0.61,-0.59,-0.71,-0.82,-0.94$), again between $1/\sqrt N$ and $1/N$. Ensemble law~\eqref{eq:ensemble}: Monte Carlo deviations $(9.5\pm4.6)\times10^{-4}$ (mean) and $(1.3\pm0.6)\times10^{-3}$ (covariance) against Monte Carlo error scales $(8.2\pm1.2)\times10^{-4}$ and $(1.35\pm0.39)\times10^{-3}$; reduction to the NNGP posterior for $\Theta=K$ to $4\times10^{-16}$; NTK versus NNGP posterior differing by up to $0.11\pm0.08$ (means) and $0.065\pm0.022$ (covariances). Prediction gap (Figure~\ref{fig:gapmnist}): $0.163\pm0.011$ ($N=512$, $L=1$) up to $1.71\pm0.29$ ($N=64$, $L=16$), no diverged run; exponents between $-0.41$ and $-0.21$ in $N$ and between $+0.46$ and $+0.65$ in $L$; no collapse in $L/N$ (at $L/N=1/32$: $0.47\pm0.05$, $0.54\pm0.05$, $0.57\pm0.04$, $0.66\pm0.07$, $0.93\pm0.08$ for $(N,L)=(32,1),(64,2),(128,4),(256,8),(512,16)$, increasing already from $L=1$). Ensemble-mean bias: the estimated squared relative bias is between $-5\times10^{-3}$ and $+2.3\times10^{-2}$ (mean over seeds), with s.d. over seeds of similar or larger size in the cells where it is largest, and the fluctuation term again accounts for the gap (for instance $0.566\pm0.022$ against $0.565\pm0.021$ at $N=128$, $L=4$). The conclusions drawn on the digits therefore hold on MNIST, with the caveat that the training subsets are small (100 images) and the networks are fully connected.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figs/fig_gap_mnist.pdf}
+\caption{As Figure~\ref{fig:gap}, on MNIST (100 training and 200 test images drawn from the training set; mean $\pm$ s.d. over five seeds). Computed for this survey.}\label{fig:gapmnist}
+\end{figure}
+
+\paragraph{Larger training sets (1200 images).} The training experiments above use at most 200 training images. We repeated the NTK drift, the prediction gap and the ensemble-mean bias with $1200$ training images, on both datasets and with five seeds, on two test sets: 200 held-out images and a large test set (MNIST: the official 10000 test images, preprocessed with the training statistics; digits: all 597 images not used for training, since this set has no official split). The grids were reduced for cost: widths $N\le800$ for the drift, $N\in\{32,\dots,256\}$ and $L\in\{1,2,4,8,16\}$ for the gap, and for the ensemble-mean bias $N\in\{32,64\}$, $L\in\{1,4,16\}$ with 8 networks per cell and seed. The full MNIST training set (60000 images) was not used: its $60000\times60000$ kernel matrices are beyond the memory of the machine used. Results (Figure~\ref{fig:gaplarge}):
+(i)~\emph{Prediction gap.} The gap on the large test set ranges from $0.101\pm0.006$ ($N=256$, $L=1$) to $0.60\pm0.07$ ($N=64$, $L=16$) on the digits and from $0.169\pm0.002$ to $0.80\pm0.08$ ($N=32$, $L=16$) on MNIST; the gap on the 200 held-out images agrees with it within about $0.05$ in every cell. The exponents in $N$ are between $-0.39$ and $-0.15$ (digits) and between $-0.29$ and $-0.12$ (MNIST); in $L$ between $+0.37$ and $+0.56$ (digits) and $+0.35$ and $+0.47$ (MNIST). There is again no collapse onto $L/N$: at $L/N=1/32$ the gap is $0.22\pm0.02$, $0.20\pm0.01$, $0.22\pm0.02$, $0.29\pm0.02$ (digits) and $0.31\pm0.01$, $0.31\pm0.02$, $0.33\pm0.01$, $0.39\pm0.01$ (MNIST) for $(N,L)=(32,1),(64,2),(128,4),(256,8)$. The test error of the trained network is $1.3$--$15\%$ (digits) and $6.6$--$28\%$ (MNIST), that of the NTK predictor $1.2$--$2.3\%$ and $5.7$--$11\%$; the trained networks are not better than their NTK limit in any cell, and the difference grows with depth at fixed width.
+(ii)~\emph{Ensemble-mean bias.} With 1200 training images the estimated squared relative bias of the ensemble mean is clearly positive (large test set, mean $\pm$ s.d. over seeds). Digits: $0.0008\pm0.0007$, $0.0031\pm0.0012$, $0.0042\pm0.0009$, $0.011\pm0.004$, $0.039\pm0.016$, $0.083\pm0.016$ for $L/N=1/64,1/32,1/16,1/8,1/4,1/2$ (cells $(N,L)=(64,1),(32,1),(64,4),(32,4),(64,16),(32,16)$). MNIST: $0.0026\pm0.0009$, $0.0062\pm0.0024$, $0.018\pm0.003$, $0.030\pm0.006$, $0.136\pm0.035$, $0.231\pm0.056$ for the same cells. The bias increases monotonically with $L/N$ across the two widths, which is consistent with a mean correction controlled by $L/N$; it is not proportional to it: the ratio of the root of the squared bias to $L/N$ falls from $1.8$ to $0.6$ (digits) and from $3.3$ to $1.0$ (MNIST) over this range. Only two widths, three depths and no two cells with the same $L/N$ are available, so this is not a test of a collapse. The fluctuation term remains larger than the bias in every cell (for example $0.69\pm0.13$ against a bias of about $0.48$ for MNIST, $N=32$, $L=16$).
+(iii)~\emph{NTK drift.} With 1200 training images the drift for $N=50,100,200,400,800$ is $0.77\pm0.16$, $0.58\pm0.11$, $0.40\pm0.07$, $0.26\pm0.05$, $0.157\pm0.011$ (digits; log-log slope $-0.57\pm0.11$, local slopes $-0.41,-0.52,-0.64,-0.73$) and $0.95\pm0.26$, $0.85\pm0.30$, $0.71\pm0.14$, $0.57\pm0.10$, $0.33\pm0.06$ (MNIST; slope $-0.35\pm0.10$, local slopes $-0.15,-0.27,-0.31,-0.79$). The drift is large at these widths and the local slope is still steepening, so the widths are not large enough to read off an asymptotic rate; we claim only that the drift decreases with width.
+Taken together with the experiments at 100 training images: the qualitative conclusions on the gap (no collapse in $L/N$, deviations dominated by fluctuations that grow with depth and shrink with width) hold at both training-set sizes, whereas the statement that the ensemble-mean correction is below the resolution of the experiment holds only for 100 training images.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figs/fig_gap_large.pdf}
+\includegraphics[width=\linewidth]{figs/fig_gap_large_mnist.pdf}
+\caption{Relative $\ell_2$ gap between the test predictions of a trained finite ReLU network and the infinite-width NTK prediction with 1200 training images, evaluated on the large test set (top: digits, 597 images; bottom: MNIST, 10000 images); mean $\pm$ s.d. over five seeds. Left: against $L/N$. Right: against width at fixed depth. Computed for this survey.}\label{fig:gaplarge}
+\end{figure}
+
+\section{CIFAR-10 Benchmark and Coverage of Further Experiments}\label{app:cifar}
+
+\paragraph{Benchmark on CPU (5000 training images).} Table~\ref{tab:bench} quotes accuracies from different papers with different preprocessing, so it cannot separate the effect of the method from the effect of the protocol. We therefore ran one protocol for all methods, first at a size that fits on two CPU cores (hand-written NumPy code, 8~GB of memory) and then, with the same protocol, on a GPU. \emph{Data:} 5000 class-balanced random training images from the CIFAR-10 training set (a different subset for each of five seeds) and the full 10000-image official test set; per-channel standardization with training-subset statistics, no augmentation, flattened 3072-dimensional inputs, squared loss on one-hot targets. \emph{Methods:} NNGP and NTK kernel ridge regression for fully connected ReLU networks with $L=1,2,4$ hidden layers and $(\sigma_w^2,\sigma_b^2)=(2,0.1)$, with the ridge strength chosen from $\{10^{-4},\dots,1\}\times$ the mean diagonal of the kernel on a held-out fifth of the training subset and the kernel then refit on all 5000 images; the NTK prediction after 100 full-batch gradient steps with step size $1/\sigma_{\max}(\Theta(X,X))$; and finite fully connected networks ($L=2$, $N=256$ and $1024$, NTK parameterization, centred at the initial output, trained by the same 100 steps with the same step size). The test set was not used for any choice. \emph{Results} (mean $\pm$ s.d. over seeds; Figure~\ref{fig:cifar}): NNGP ridge $44.5\pm1.2$, $46.0\pm0.8$, $46.7\pm0.3\%$ and NTK ridge $45.4\pm0.7$, $46.8\pm0.2$, $47.0\pm0.3\%$ for $L=1,2,4$; the NTK after 100 steps $40.2\pm0.4\%$; finite networks $38.0\pm0.2\%$ ($N=256$) and $39.6\pm0.2\%$ ($N=1024$). The relative $\ell_2$ gap between the network and the NTK prediction after the same 100 steps is $0.236\pm0.003$ ($N=256$) and $0.136\pm0.001$ ($N=1024$) on the test set. NNGP and NTK ridge differ by at most about one point and at $L=4$ the difference ($0.3$ points) is comparable to the seed-to-seed s.d.; with two widths we do not fit a rate for the gap.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figs/fig_cifar.pdf}
+\caption{CIFAR-10 benchmark on CPU (5000 training images, 10000 test images; mean $\pm$ s.d. over five seeds). Left: test accuracy of kernel ridge regression (NNGP, NTK), of the NTK prediction after 100 gradient steps and of trained finite networks (red). Right: relative $\ell_2$ gap between the trained network and the NTK prediction after 100 steps. The networks were trained for a fixed 100 steps without tuning, so the comparison with kernel ridge regression, which is solved to convergence at a tuned ridge, is not a comparison of best achievable accuracy. Computed for this survey.}\label{fig:cifar}
+\end{figure}
+
+\paragraph{Reading of the benchmark.} What these numbers support: with identical data and preprocessing, the infinite-width kernels give $44$--$47\%$ on 5000 training images, the width-1024 network is closer to the NTK prediction than the width-256 network, and the 100-step networks are 0.6 to 2.2 points below the 100-step NTK. What they do not support: a statement that finite networks are worse than kernels in general, because the networks were not tuned and are far from convergence (the training loss per example after 100 steps is $0.37$ for both widths, against $0.5$ at the start, where the centred output is zero and the one-hot targets have squared norm one); the absolute accuracies are not comparable with Table~\ref{tab:bench}, whose fully connected NNGP row ($55.7\%$) comes from another paper and protocol; our 5000-image run is not meant to reproduce it. The ridge strength was at the edge of the grid for some seeds (the smallest value $10^{-4}$ for NTK at $L=4$ in two seeds; the largest, $1$, for NNGP at $L=1$ in one seed), so the kernel results may be slightly improvable.
+
+\paragraph{Larger run on a GPU.} The same protocol was run on a GPU (script \texttt{gpu/cifar\_benchmark\_gpu.py} of the repository; PyTorch, float32 kernels and float64 solves) with 10000 training images, the full 10000-image test set, five seeds, kernel depths $L=1,2,4,8$, and networks of depth two and widths $N=256,1024,4096$, again trained for 100 steps without tuning. The ridge was chosen on a held-out fifth as before. \emph{Results} (mean $\pm$ s.d. over seeds; Figure~\ref{fig:cifargpu}): NNGP ridge $48.6\pm0.8$, $49.3\pm0.8$, $49.9\pm0.6$, $50.3\pm0.4\%$ and NTK ridge $49.1\pm0.8$, $50.0\pm0.5$, $50.5\pm0.3$, $50.2\pm0.2\%$ for $L=1,2,4,8$; the NTK after 100 steps $40.5\pm0.2\%$; networks $38.4\pm0.4\%$ ($N=256$), $39.8\pm0.1\%$ ($N=1024$) and $40.2\pm0.1\%$ ($N=4096$). The relative gap between the network and the NTK prediction after the same 100 steps is $0.224\pm0.006$, $0.127\pm0.002$ and $0.066\pm0.001$ for $N=256,1024,4096$, that is, it falls by a factor $1.8$ and then $1.9$ per fourfold increase in width (log-log slopes $-0.41$ and $-0.47$), which is close to, but measured at only three widths and not proven to be, the $N^{-1/2}$ decay that \citet{geiger2020} report for fluctuations and kernel change. Doubling the training set from 5000 to 10000 images (different random subsets) raises the kernel ridge accuracies by about $3$--$4$ points (NTK, $L=4$: $47.0\to50.5\%$), and depth helps the NNGP kernel up to $L=8$ but the NTK saturates at $L=4$; the NNGP--NTK difference is at most $0.7$ points, comparable to the seed-to-seed s.d. at the larger depths. The ridge was at the edge of the grid for some seeds (NTK: $10^{-4}$ in two seeds at $L=4$ and in two at $L=8$, and $1$ in one seed at $L=1$; NNGP: $1$ in one seed at $L=1$), so the kernel numbers may be slightly improvable. As in the CPU run the networks are far from converged (training loss per example $0.38$, $0.38$ and $0.37$ against $0.5$ at the start), so the accuracy comparison with converged kernel regression is not one of best achievable accuracy; the networks approach the 100-step NTK accuracy from below as the width grows ($38.4$, $39.8$, $40.2$ against $40.5\%$).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figs/fig_cifar_gpu.pdf}
+\caption{Larger CIFAR-10 benchmark on a GPU (10000 training images, 10000 test images; mean $\pm$ s.d. over five seeds). Left: test accuracy of kernel ridge regression ($L=1,2,4,8$), of the NTK prediction after 100 gradient steps and of trained networks of widths 256, 1024 and 4096 (red). Right: relative $\ell_2$ gap between the trained network and the NTK prediction after 100 steps, on logarithmic axes. The networks were not tuned and are far from converged. Computed for this survey.}\label{fig:cifargpu}
+\end{figure}
+
+\paragraph{Experiments not run, and why.} (i)~A sweep of width and output scale, or of NTK against mean-field scaling, measuring the NTK drift and the lazy-limit gap, was not run because \citet{geiger2020} report it for fully connected and convolutional networks on four datasets and \citet{xu2025} derive the phase diagram of a two-layer linear network and test it on CIFAR-10 with two-layer ReLU networks. (ii)~An exact finite-width variance of the one-hidden-layer ReLU kernel was not derived as a new result: the kernel is an average of $N$ independent identically distributed terms, so its variance is $1/N$ times that of a single term, which is what the $1/N$ check above measures. For depth, \citet{hanin2020} and \citet{roberts2022} give the finite-width statistics.
+
+
+\paragraph{Remaining limitations of these checks.} All checks use fully connected networks of up to 16 hidden layers and width up to 2500, on the scikit-learn digits (1797 images) and on MNIST, with training sets of at most 1200 images (at most 200 for most checks); the full MNIST training set was not used. The only larger experiments are the CIFAR-10 benchmarks above (5000 and 10000 training images, untuned networks). Claims about large-scale empirical performance (for example the accuracies of Table~\ref{tab:bench}) and about convolutional or attention architectures are quoted from the literature and were not re-run. Five seeds give only rough standard deviations, and several quantities (dispersion at large $\lambda$, the ensemble bias) are noisy at this sample size.

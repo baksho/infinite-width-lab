@@ -1,0 +1,28 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{mathptmx}          % Times text and math; figures use the Times-like STIX font
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,array}
+\usepackage[labelfont=bf,labelsep=period,font=small,justification=justified,singlelinecheck=off]{caption}
+\usepackage[authoryear,round]{natbib}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\setlength{\bibsep}{2pt}
+\setlength{\textfloatsep}{12pt plus 2pt minus 2pt}
+\newcommand{\vf}[1]{{\color{red}#1}}   % red = please verify manually
+
+\title{\bfseries Neural Networks as Gaussian Processes:\\ A Survey of the Infinite-Width Correspondence,\\ the Neural Tangent Kernel, and Finite-Width Corrections}
+\author{\vf{Author Name}\\ \vf{Affiliation}\\ \vf{\texttt{email@example.org}}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+\input{main_body}
+
+\bibliographystyle{plainnat}
+\input{bib}
+\end{document}
