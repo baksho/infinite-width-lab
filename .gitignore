@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+*.egg-info/
+results/quick_*
+figures/quick_*
+.DS_Store
+# LaTeX build products (the compiled PDF in paper/ is kept)
+paper/*.aux
+paper/*.log
+paper/*.out
+paper/*.toc
+data/mnist/*ubyte
