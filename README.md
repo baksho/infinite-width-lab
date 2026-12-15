@@ -3,7 +3,7 @@
 Numerical verification code for the survey
 
 > **Neural Networks as Gaussian Processes: A Survey of the Infinite-Width Correspondence, the Neural Tangent Kernel, and Finite-Width Corrections**
-> (authors to be added; arXiv link to be added)
+> 
 
 The code reproduces every number and figure that the paper reports as "computed for this survey" (Appendix A): the closed-form Gaussian expectations behind the NNGP and NTK recursions, the kernel recursions themselves, the $1/N$ scaling of kernel fluctuations, NTK drift during training, the NNGP-posterior / NTK-ensemble comparison, a reproduction of the NTK-dispersion experiment of Seleznova & Kutyniok (ICML 2022), and a check of how far a trained finite network is from its infinite-width NTK prediction. It uses only NumPy and SciPy (no deep-learning framework), runs on a CPU, and takes about one hour in total on two cores.
 
