@@ -1,4 +1,4 @@
-# nngp-survey-code
+# Neural Networks as Gaussian Processes
 
 Numerical verification code for the survey
 
@@ -75,4 +75,4 @@ paper/             LaTeX source, bibliography, figures and compiled PDF of the s
 
 ## License and citation
 
-MIT License (see `LICENSE`; the copyright holder is a placeholder). If you use this code, please cite the survey; machine-readable metadata is in `CITATION.cff` (placeholders to be completed).
+MIT License (see `LICENSE`). If you use this code, please cite the survey; machine-readable metadata is in `CITATION.cff`.
